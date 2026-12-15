@@ -18,17 +18,16 @@ all_declarations_affirmed: true # Must be true
 
 I wanted to know when the sea off a UK beach passes 15 °C, the Met Office's line for cold water shock, and for how
 long. The notebook opens 4,478 daily EOCIS sea-temperature files on the EO DataHub. In each 5 km cell it dates the
-first of three days at or above 15 °C, 2003-2023, then recomputes 2023 live. Off Tynemouth the sea is that warm on 10
-June-September days a year, and it passed 15 °C in 12 of 21 summers. CHUK land cover labels fifteen beaches by type, and moored
-buoys check the dates.
+first of three days in a row at or above 15 °C, 2003-2023, then recomputes 2023 live. Off Tynemouth the sea is that
+warm on 10 June-September days a year, and it passed 15 °C in 12 of 21 summers. CHUK land cover labels fifteen
+beaches by type, and moored buoys check the dates.
 
 ## AI Disclosure: Describe how you used AI in authoring this notebook (100 words)
 
 I used Claude Code (Anthropic) to draft the code and the text from my question and my decisions. Claude agents ran
-review passes on the science, on how it reads, on a clean rerun and on the data access. I chose the question, the
-beaches, the rules and the trade-offs, and I ran the notebook on the EO DataHub. Every number in the text is computed
-by the notebook. The scripts in checks/ test the notebook's structure, rerun it to confirm identical results, recompute the
-numbers independently and re-point it to other beaches.
+review passes on the science, how it reads, a clean rerun and the data access. I chose the question, the beaches, the
+rules and the trade-offs, and I ran the notebook on the EO DataHub. Every number in the text is computed by the
+notebook. The scripts in checks/ rerun it, recompute the numbers independently and re-point it to other beaches.
 
 ## References: Provide the URLs of any code sources that you used in authoring this notebook (optional)
 
@@ -56,7 +55,5 @@ By submitting this notebook:
 
 ## Additional Notes (optional)
 
-On the EO DataHub on 15 Dec 2026, this version took 82 s, with 139 requests to CEDA and 2 to eodatahub.org.uk.
-On a laptop on 11 Dec 2026 the whole notebook took 78-96 s when CEDA was answering, of
-which the live recompute's 139 requests took 71-89 s. With CEDA unreachable it took about 50 s: the recompute waits
-through its retries and then uses the saved dates. The live laptop runs of 14 Dec 2026 took 80-96 s.
+On the EO DataHub on 15 Dec 2026, this version took 82 s, with 139 requests to CEDA and 2 to eodatahub.org.uk. If
+CEDA doesn't answer, the live recompute waits through its retries and then uses the saved dates.

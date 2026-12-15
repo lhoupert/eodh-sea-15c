@@ -42,7 +42,7 @@ The EOCIS sea-surface temperature record on the EO DataHub blends many satellite
 
 I date the crossing as the first day from 15 May that starts 3 days in a row at or above 15.00 °C. A summer can instead be "already warm on 15 May" or "not reached by 30 September". A date close to the line is fragile, so I count the days at or above 15 °C too. A summer's *warmest day* is its highest daily value.
 
-Each day is a separate file on CEDA, so dating 21 summers at one beach takes {{rebuild_requests}} requests, about {{rebuild_wait}} at a polite pace. The notebook loads saved dates instead, and recomputes only the latest summer live ({{recompute_requests}} requests). The README's "How it was built" lists every step.
+Each day is a separate file on CEDA, so dating 21 summers at one beach takes {{rebuild_requests}} requests, about {{rebuild_wait}} at a polite pace. The notebook loads saved dates instead, and recomputes only the latest summer live ({{recompute_requests}} requests). "How it was built" in REPRODUCE.md lists every step.
 
 ### Workflow overview
 
