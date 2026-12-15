@@ -1,5 +1,5 @@
 """Offline: daily sea temperature at moored buoys for the notebook's trust check, from cached hourly records (no
-network). Writes data/buoys_daily.csv (buoy, date, temp_c, hours) for 15 May-30 Sep of every year with data, and
+network). Writes data/buoys_daily.csv (buoy, date, temp_c) for 15 May-30 Sep of every year with data, and
 data/buoys.json (position, source file sha256, licence and credit per buoy).
 
 Cleaning, the same for every buoy: keep 2 < T < 25 °C (and QC_Flag != 9 where the record has one), average to hourly

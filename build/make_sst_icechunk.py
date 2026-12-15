@@ -7,7 +7,7 @@ chunk (0.3.1) must have the manifest's file, offset and length, or nothing is wr
 Provenance only: the notebook reads the committed store and never runs this script. The committed store (snapshot
 ETY0B7Q388PQJWWCDBXG, 4,478 days, 3,175 s; build/logs/sst_icechunk.build.json) was built on 19 Nov 2026 by this
 code, run from a research folder outside this repository with the manifest and an output path as arguments; only the
-default paths and the place of the build log differ here, and this copy has not been run.
+default paths and the place of the build log differ here. This copy was run only in its trial mode (N_DAYS = 5), on 15 Dec 2026.
 
 Usage: build/make_sst_icechunk.py [MANIFEST_CSV [STORE_DIR [N_DAYS]]]
   defaults: data/manifests/sst_manifest.csv and data/sst_icechunk (relative to this repository; STORE_DIR is replaced);

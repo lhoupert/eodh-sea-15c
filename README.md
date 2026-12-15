@@ -40,7 +40,7 @@ access), and the scripts in `checks/` test the results.
    took 71-89 s in the runs measured in `REPRODUCE.md`, so let it run. In section 5.2, the interactive map of each summer takes the place of a slider of static maps when the run
    ends. If the slider stays, reload the browser tab once (not the kernel) and run that cell again.
 3. To look at another beach, change `PLACE` and `POINT` (latitude, longitude) in the parameter cell ("Try your beach")
-   and run all cells again. The saved dates cover 47-61.5° N, 12° W-10° E, which is the British Isles with Shetland,
+   and choose Restart Kernel and Run All Cells. The saved dates cover 47-61.5° N, 12° W-10° E, which is the British Isles with Shetland,
    the North Sea, the Channel and Brittany.
 
 ## Rebuild and check it

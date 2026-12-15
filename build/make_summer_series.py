@@ -34,6 +34,6 @@ with open(out, "w", newline="") as f:
     for day in days:
         a = np.ascontiguousarray(np.load(os.path.join(sys.argv[1], f"{day:%Y%m%d}.npy")), dtype="<i2")
         if hashlib.sha256(a.tobytes()).hexdigest() != sha[f"{day:%Y%m%d}"]:
-            sys.exit(f"{day}: crop differs from the manifest; nothing kept")
+            sys.exit(f"{day}: crop differs from the manifest; {out} is left incomplete (restore it from the repository)")
         w.writerow([day, *["" if a[j, i] == -32768 else f"{a[j, i] / 100:.2f}" for j, i in cells]])
 print(f"wrote {out}: {len(days)} days x {len(beaches)} beaches, {os.path.getsize(out):,} bytes")

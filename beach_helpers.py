@@ -58,7 +58,7 @@ def version(name, path=None):
 def pip_install(pins, target=None):
     """Install pins quietly; pip's exit code (0: done). Its own messages are not shown: they can carry local paths."""
     cmd = [sys.executable, "-m", "pip", "install", "-q", "--no-deps", "--only-binary", ":all:", *pins]
-    return subprocess.run(cmd + (["--target", target] if target else []), capture_output=True, text=True).returncode
+    return subprocess.run(cmd + (["--target", target, "--upgrade"] if target else []), capture_output=True, text=True).returncode
 
 
 def setup():
@@ -79,7 +79,7 @@ def setup():
         code = pip_install(missing, target=libs)
         if code:
             raise Stop(f"could not install {', '.join(missing)} (pip exit code {code}), which this notebook needs to "
-                       "read the sea-temperature store. Check the internet connection, then run this cell again.")
+                       "read the sea-temperature store. It needs the internet and Python 3.12 or newer; check both, then run this cell again.")
         did.append(f"installed {', '.join(missing)} into cache/")
     sys.path.insert(0, libs)
     if version("lonboard") is None:
@@ -117,7 +117,10 @@ OTHER = {}                                           # the same for EODH's TiTil
 
 
 def set_caps(ceda, eodh):
-    LIVE["cap"] = ceda
+    """Start this run afresh: a second Run All in the same kernel keeps nothing of the first."""
+    LIVE.update(gets=0, retries=0, seconds=0.0, up=True, last=0.0, cap=ceda)
+    HEAD.clear()
+    PATHS.clear()
     OTHER.update({host: dict(gets=0, cap=cap, up=True, last=0.0, bytes=0)
                   for host, cap in (("eodatahub.org.uk", eodh),)})
 

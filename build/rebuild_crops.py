@@ -1,6 +1,6 @@
 """Rebuild the daily crops behind data/onset_product.npz by reading every 15 May-30 Sep day (2003-2023: 2,919 days)
 through the Icechunk store data/sst_icechunk.zip, one HTTP GET per day to dap.ceda.ac.uk. Then run
-`build/make_product.py OUT_DIR data/crop_manifest.csv` on the folder.
+`build/make_product.py OUT_DIR data/crop_manifest.csv` on the folder (without --wide; with --wide, see below).
 
 Run once, with --wide, on 11 Dec 2026: `--wide --cap 6000`, 5,838 GETs (2 a day), 0 failures, every crop's
 47-60 N, 12 W-0 part equal to the manifest's sha256 (so equal to the Moon notebook's crops, which were decoded from direct
