@@ -1,0 +1,68 @@
+{
+ "cleaning": "Cleaning, the same for every buoy: keep 2 < T < 25 \u00b0C (and QC_Flag != 9 where the record has one), average to hourly values, drop hours more than 2 \u00b0C from a 5-day running median (spikes), then a daily mean (UTC day) where at least 20 hourly values exist; otherwise the day is missing. Usage: make_buoys.py IRISH_BUOY_DIR MOON_EXTRACTS_DIR   IRISH_BUOY_DIR holds M2.csv ... M5.csv, Marine Institute ERDDAP IWBNetwork downloads (station_id, longitude,   latitude, time, SeaTemperature, QC_Flag; 2003-2023); MOON_EXTRACTS_DIR holds the Moon notebook's hourly extracts of   Cefas Liverpool Bay SmartBuoy and WaveNet (2003-2014) and the ASTAN buoy off Roscoff (2015-2019).",
+ "buoys": {
+  "Marine Institute M2": {
+   "lat": 53.4836,
+   "lon": -5.4302,
+   "file": "M2.csv",
+   "sha256": "d37f61d2fbea2bfbc9e29c0c797feb58ca3c8623feed14f74638e6d4c5cd3409",
+   "source": "Irish Weather Buoy Network, Marine Institute, Ireland (ERDDAP dataset IWBNetwork)",
+   "licence": "CC BY 4.0",
+   "credit": "Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland, CC BY 4.0"
+  },
+  "Marine Institute M3": {
+   "lat": 51.215956,
+   "lon": -10.548261,
+   "file": "M3.csv",
+   "sha256": "a13882d51327a2c996fc1efe206cd989202673b88fc80b9be5f33f8f528c47c6",
+   "source": "Irish Weather Buoy Network, Marine Institute, Ireland (ERDDAP dataset IWBNetwork)",
+   "licence": "CC BY 4.0",
+   "credit": "Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland, CC BY 4.0"
+  },
+  "Marine Institute M4": {
+   "lat": 54.999967,
+   "lon": -9.999136,
+   "file": "M4.csv",
+   "sha256": "162e4998ecf889baac6cbebe33ee4719852ae840cb8123860dd27939c23a57c3",
+   "source": "Irish Weather Buoy Network, Marine Institute, Ireland (ERDDAP dataset IWBNetwork)",
+   "licence": "CC BY 4.0",
+   "credit": "Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland, CC BY 4.0"
+  },
+  "Marine Institute M5": {
+   "lat": 51.690425,
+   "lon": -6.704336,
+   "file": "M5.csv",
+   "sha256": "603d1a5b78743c7f95b3087757c7db2a1fa10844828ae350d6bb6cd3a75bef52",
+   "source": "Irish Weather Buoy Network, Marine Institute, Ireland (ERDDAP dataset IWBNetwork)",
+   "licence": "CC BY 4.0",
+   "credit": "Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland, CC BY 4.0"
+  },
+  "Cefas Liverpool Bay SmartBuoy": {
+   "lat": 53.5344,
+   "lon": -3.3623,
+   "file": "cefas_liverpool_bay_smartbuoy_hourly_2003_2014.csv",
+   "sha256": "4c09caa5c9a2a77464336b22a63b30292e2fbaccfd84302ab170324d764e46b7",
+   "source": "Cefas Data Hub",
+   "licence": "Open Government Licence v3.0",
+   "credit": "includes Crown copyright, Cefas 2026"
+  },
+  "Cefas Liverpool Bay WaveNet": {
+   "lat": 53.5335,
+   "lon": -3.3532,
+   "file": "cefas_liverpool_bay_wavenet_hourly_2003_2014.csv",
+   "sha256": "8f269b4765ed36d1ea40bcd5ae148a5cea8720f5a15bb84e16e64951355cb31b",
+   "source": "Cefas Data Hub",
+   "licence": "Open Government Licence v3.0",
+   "credit": "includes Crown copyright, Cefas 2026"
+  },
+  "ASTAN Roscoff": {
+   "lat": 48.74861,
+   "lon": -3.961111,
+   "file": "astan_roscoff_hourly_2015_2019.csv",
+   "sha256": "90495fc3db03e2a45e8fa12da79270e96a7e9fb8a744d5a2c9bc8d7f67a09148",
+   "source": "Bozec, Loisel & Bureau (2025), ASTAN cardinal buoy, SEANOE, doi:10.17882/106537",
+   "licence": "CC BY 4.0",
+   "credit": "ASTAN cardinal buoy data, Bozec et al. (2025), SEANOE, CC BY 4.0"
+  }
+ }
+}

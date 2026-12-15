@@ -1,0 +1,16 @@
+beach,square_x0,square_y0,land_cells,sea_cells,sediment_cells,rock_cells,saltmarsh_cells,beach_type,urban_share_of_land
+Brighton,528800,101400,1339,1085,35,0,0,sediment,0.42
+Plymouth,245200,51300,1710,766,44,62,3,mixed rock and sediment,0.44
+Newquay,177300,59600,1189,1306,182,41,28,sediment,0.09
+Tenby,210900,198000,1192,1293,150,72,2,sediment,0.03
+Blackpool,328000,433600,1471,878,237,0,0,sediment,0.48
+Scarborough,503400,485400,795,1690,43,44,3,mixed rock and sediment,0.26
+Oban,183300,727700,1879,599,3,32,20,rock,0.03
+Tynemouth,434400,567900,1140,1354,48,7,0,sediment,0.51
+Portobello,328400,671500,1497,992,109,0,0,sediment,0.25
+Aberdeen,392800,804700,1564,125,284,130,3,sediment,0.37
+Ayr,230500,619600,1125,1368,0,0,39,saltmarsh,0.47
+Shetland (St Ninian's),434900,1118400,1455,1012,24,107,0,rock,0.0
+Margate,632800,168600,1214,1261,2,0,0,sediment,0.23
+Cromer,619300,340000,1200,1297,85,0,19,sediment,0.07
+Skegness,554700,360900,1435,1064,187,0,36,sediment,0.21

@@ -1,0 +1,11 @@
+.claude/
+cache/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+build/logs/
+build/PAUSE
+# unzipped Icechunk store (the committed copy is data/sst_icechunk.zip)
+data/sst_icechunk/
+# the interactive map page the notebook writes (about 6 MB, rebuilt on every run)
+outputs/**/interactive_map.html

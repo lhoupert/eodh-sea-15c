@@ -1,0 +1,772 @@
+#%% md
+# EODH Community Notebook Competition 2026
+
+## When does the sea off my beach pass 15 °C?
+
+### Description of Notebook
+How many summer days the sea off a UK beach is at or above 15 °C, and when it first gets there, from daily satellite data on the EO DataHub.
+
+* Author(s): Loïc Houpert
+* Organisation / affiliation: Independent (personal project)
+* Language: Python
+* Date: 2026-12-15
+
+#%% md
+## 1. Purpose
+
+The Met Office describes cold water shock as "a sudden and involuntary response that occurs when the body is unexpectedly immersed in water below 15°C" (Met Office, 2025). I wanted to know how many summer days the sea off a UK beach spends at or above that line, and when it first gets there, in 2003-2023. The default beach is {{place}}, on the North Sea.
+
+For {{place}}, the short answer is that {{answer}} Section 5 redoes this for your beach.
+
+![Section 5's figure](outputs/hero_onset.png)
+
+Passing 15 °C does not make the sea safe.
+
+**What the reader should learn:** how to turn a daily satellite record on the EO DataHub into days at or above 15 °C and a crossing date for any beach, with a check against moored buoys.
+
+### Objectives
+
+1. Find the record with `pyeodh` and open its {{n_days}} daily files as one array.
+2. Date the first 15 °C crossing of every summer in every 5 km cell.
+3. Compare beaches from Cornwall to Shetland, and map how warm the sea gets.
+4. Check the dates against moored buoys.
+
+### Expected outputs
+
+Maps, charts, a beach table, and the results as CSV files and a cloud-optimised GeoTIFF.
+
+#%% md
+## 2. Background and approach
+
+The EOCIS sea-surface temperature record on the EO DataHub blends many satellites into gap-free daily maps of 0.05° (5 km) cells, at about 20 cm depth.
+
+I date the crossing as the first day from 15 May that starts 3 days in a row at or above 15.00 °C. A summer can instead be "already warm on 15 May" or "not reached by 30 September". A date close to the line is fragile, so I count the days at or above 15 °C too. A summer's *warmest day* is its highest daily value.
+
+Each day is a separate file on CEDA, so dating 21 summers at one beach takes {{rebuild_requests}} requests, about {{rebuild_wait}} at a polite pace. The notebook loads saved dates instead, and recomputes only the latest summer live ({{recompute_requests}} requests). The README's "How it was built" lists every step.
+
+### Workflow overview
+
+1. Find the record with `pyeodh`.
+2. Open it in place through an Icechunk store.
+3. Date each summer, and recompute the latest one live.
+4. Map the results, compare beaches, save the files.
+5. Check the dates against moored buoys.
+
+* Reproducibility: `build/` made the saved files and `checks/` tests the results. On the EO DataHub it ran start to finish in 82 s (15 Dec 2026), and in about 1.5 min on a laptop.
+
+#%% md
+## 3. Data and other inputs
+
+| Dataset / input | Provider | Access location | Licence / terms | Date accessed | Purpose |
+|---|---|---|---|---|---|
+| EOCIS SST CDR v3.0 `analysed_sst` (2022-2023: ICDR v3.0) | ESA CCI, C3S, NERC EOCIS (Embury et al., 2024) | EODH `eocis-sst-cdrv3`; files on `dap.ceda.ac.uk` | CC BY 4.0 | 2026-12-11 | Daily sea temperature |
+| EOCIS CHUK land cover, built area (2023, 100 m) | IEA, EOCIS (Lloyd-Hughes et al., 2025) | EODH `eocis-chuk-geospatial-landcover`, `-builtarea`; EODH TiTiler | CC BY 4.0 | 2026-12-11 | Beach type, urban share |
+| ERA5 2 m air temperature | ECMWF, C3S | extract in `data/` | CC BY 4.0 | 2026-12-09 | April-May air |
+| Moored buoys | Marine Institute; Cefas; SEANOE | daily means in `data/` | CC BY 4.0; OGL v3 | 2026-12-09 | Trust check |
+| Basemap | CARTO, OpenStreetMap | lonboard | ODbL; © CARTO | 2026-12-09 | Map |
+| Files in `data/` | this notebook | repository | CC BY 4.0 | 2026-12-11 | Saved inputs |
+
+#%% md
+### Area and period of interest
+
+**Area:** 47-61.5° N, 12° W-10° E, covering the British Isles, the North Sea, the Channel and Brittany.
+**Period:** 15 May-30 September, 2003-2023.
+
+#%% md
+## 4. Environment and setup
+
+### Dependencies
+
+The EO DataHub Python image already has `pyeodh`, `numpy`, `pandas`, `matplotlib`, `scipy`, `rasterio`, `shapely` and `requests`. The setup cell installs `icechunk` 2.3.1, `zarr` 3.4.2, `xarray` 2026.9.0, `google-crc32c` 1.9.0 and `msgspec` 0.22.0 into a private folder, and adds `lonboard` 0.17.0 and six helpers to the environment if missing. Nothing installed is replaced.
+
+No login, key or secret is needed, because every source is open.
+
+#%% code
+# Setup, before any other import: the pinned packages, into a folder of this notebook's own (no package of the
+# environment is replaced). It prints what it did, or stops with one message if an install fails.
+import beach_helpers as bh                           # this notebook's plumbing, in the same folder
+
+HAVE_LONBOARD = bh.setup()
+
+#%% md
+> **Try your beach.** Set `PLACE` and `POINT` in the next cell (latitude, then longitude, with west negative), then choose Restart Kernel and Run All Cells from the Kernel menu. The Interpretation near the end of section 5 sums up your beach.
+
+#%% code parameters
+# Parameters. Other beaches of the table, for example:
+#   PLACE, POINT = "Brighton", (50.819, -0.137)      or      PLACE, POINT = "Oban", (56.415, -5.474)
+# The saved dates cover 47-61.5° N, 12° W-10° E; outside that box the notebook stops with one message.
+PLACE = "Tynemouth"
+POINT = (55.0265, -1.4235)           # a point on the beach (Longsands): latitude, longitude
+OUT = "outputs"                      # where the CSVs, GeoTIFF and figures go
+# Advanced: request caps (the defaults cover a normal run)
+MAX_REQUESTS = 300                   # most data requests (HTTP GETs) to CEDA; 0 = none (live recompute: 139)
+MAX_REQUESTS_EODH = 4                # most requests to EODH's TiTiler (land cover at your beach: 2); 0 = none
+
+#%% md
+### 4.1 Find the sea-temperature record on the EO DataHub
+
+Each day is one catalogue item, pointing to a netCDF file on CEDA and to a reference file of where its data sits.
+
+#%% code
+import datetime as dt
+import io
+import json
+import os
+import time
+import zipfile
+
+import icechunk as ic
+import numpy as np
+import pandas as pd
+import pyeodh as peo
+import xarray as xr
+from IPython.display import Markdown, display
+from scipy import ndimage, stats
+
+T0 = time.time()
+ic.set_logs_filter("error")                          # icechunk: errors only
+os.makedirs(OUT, exist_ok=True)
+bh.set_caps(ceda=MAX_REQUESTS, eodh=MAX_REQUESTS_EODH)   # every request is counted first
+HEAD, PATHS = bh.HEAD, bh.PATHS                      # the numbers the text quotes; what each step read live
+HEAD.update(place=PLACE, point=list(POINT))
+ceda = None
+try:
+    catalogue = bh.with_timeout(lambda: peo.Client(base_url="https://eodatahub.org.uk").get_catalog_service())
+    ceda = bh.with_timeout(lambda: catalogue.get_catalog("public/catalogs/ceda-stac-catalogue"))
+    collection = bh.with_timeout(lambda: ceda.get_collection("eocis-sst-cdrv3"))
+    item = bh.with_timeout(lambda: next(iter(ceda.search(collections=["eocis-sst-cdrv3"], limit=1,
+                                                         start_datetime="2023-06-15T00:00:00Z", end_datetime="2023-06-15T23:59:59Z"))))
+    print("Collection:", collection.title)
+    print("Item for 15 June 2023:", item.id)
+    for name, asset in item.assets.items():
+        print(f"  asset {name!r}: {asset.href}")
+    PATHS["catalogue"] = "live"
+except Exception as e:
+    PATHS["catalogue"] = f"failed ({bh.why(e)})"
+    print(f"The EO DataHub catalogue did not answer ({type(e).__name__}), but the next steps do not need it.")
+
+#%% code
+# Which inputs come from the EO DataHub? Each EODH collection this notebook uses is looked up in the same catalogue
+# (one request each, at most 20 s). The other inputs follow.
+EODH_USED = {   # collection id: (dataset, its role here)
+    "eocis-sst-cdrv3": ("EOCIS sea-surface temperature", "the daily sea temperature behind every date"),
+    "eocis-chuk-geospatial-landcover": ("EOCIS CHUK land cover", "each beach's type (section 5.2)"),
+    "eocis-chuk-geospatial-builtarea": ("EOCIS CHUK built area", "each beach's urban share (section 5.2)"),
+}
+OUTSIDE = [
+    ("Moored buoys", "Marine Institute, Cefas, SEANOE",
+     "sea temperature measured in the water, to check the satellite dates (section 5.3)"),
+    ("ERA5 2 m air temperature", "saved extract", "does a warm April-May bring the date forward? (section 5.1)"),
+    ("Basemap", "© OpenStreetMap contributors, © CARTO", "the background of the interactive map"),
+]
+status = dict.fromkeys(EODH_USED, "not checked: catalogue unreachable")
+for cid in EODH_USED if ceda is not None else []:
+    try:
+        found = bh.with_timeout(lambda c=cid: ceda.get_collection(c).id, 20) == cid
+        status[cid] = "✓ found in the catalogue just now" if found else "✗ not found just now"
+    except Exception as e:
+        status[cid] = f"✗ not found just now ({type(e).__name__})"
+PATHS["EODH collections"] = (f"live, {sum(v.startswith('✓') for v in status.values())} of {len(status)} found"
+                             if ceda is not None else "not checked (catalogue unreachable)")
+lines = ["**From the EO DataHub catalogue**", ""]
+lines += [f"- **{name}** (`{cid}`): {role}. {status[cid]}" for cid, (name, role) in EODH_USED.items()]
+lines += ["", "**From outside EODH (used to check or add context)**", ""]
+lines += [f"- **{name}** ({where}): {role}" for name, where, role in OUTSIDE]
+display(Markdown("\n".join(lines)))
+
+#%% md
+### 4.2 Open 21 summers as one array
+
+The store only holds where the temperatures sit in the CEDA files, so it opens in a blink.
+
+#%% code
+STORE = "data/sst_icechunk"
+if not os.path.isdir(STORE):
+    zipfile.ZipFile(STORE + ".zip").extractall("data")
+t = time.perf_counter()
+config = ic.RepositoryConfig.default()
+config.max_concurrent_requests = 1                   # one request at a time: polite to the CEDA server
+config.storage = ic.StorageSettings(                 # one GET per piece (icechunk would split it into ~5); retries are ours
+    concurrency=ic.StorageConcurrencySettings(max_concurrent_requests_for_object=1, ideal_concurrent_request_size=64 * 2**20),
+    retries=ic.StorageRetriesSettings(max_tries=1))
+config.set_virtual_chunk_container(ic.VirtualChunkContainer(
+    "https://dap.ceda.ac.uk/", ic.http_store({"connect_timeout": "10s", "timeout": "60s"})))
+repo = ic.Repository.open(ic.local_filesystem_storage(STORE), config=config,
+                          authorize_virtual_chunk_access={"https://dap.ceda.ac.uk/": ic.Credentials.HttpAccess()})
+SNAPSHOT = repo.lookup_branch("main")                # the store's version: like a git commit, it pins every address
+session = repo.readonly_session(snapshot_id=SNAPSHOT)
+cube = xr.open_zarr(session.store, consolidated=False, chunks=None, mask_and_scale=False)
+sst = cube.analysed_sst                              # whole hundredths of a degree above 0 °C; -32768 = no value (land)
+HEAD["n_days"] = f"{sst.sizes['time']:,}"
+commit = next(iter(repo.ancestry(snapshot_id=SNAPSHOT)))
+refs = session.all_virtual_chunk_locations()         # one file address per stored piece
+piece = sst.encoding["chunks"]                       # (days, latitude cells, longitude cells) per stored piece
+n_pieces = (sst.sizes["lat"] // piece[1]) * (sst.sizes["lon"] // piece[2])
+print(f"Store version {SNAPSHOT}, \"{commit.message}\" ({commit.written_at:%-d %b %Y}). It holds {len(refs):,} references "
+      f"(byte ranges in {len(set(refs)):,} CEDA files) but no temperatures, so it takes "
+      f"{sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(STORE) for f in fs) / 1e6:.1f} MB on disk.")
+print(f"Opened in {1000 * (time.perf_counter() - t):.0f} ms: {sst.sizes['time']:,} days ({str(sst.time.values[0])[:10]} to "
+      f"{str(sst.time.values[-1])[:10]}) on a grid of {sst.sizes['lat']:,} x {sst.sizes['lon']:,} cells. Unpacked, the "
+      f"temperatures alone would take {sst.nbytes / 1e9:,.0f} GB.")
+print(f"Each day's file is stored in {n_pieces} pieces of {piece[1] * 0.05:.0f}° x {piece[2] * 0.05:.0f}°, and one request "
+      "reads one whole piece.")
+t_days = pd.DatetimeIndex(sst.time.values)
+in_summer = t_days.month.isin([6, 7, 8, 9]) | ((t_days.month == 5) & (t_days.day >= 15))
+other = sorted(set(t_days[~in_summer].month))
+print(f"{in_summer.sum():,} of these days are the summers used here (15 May-30 Sep); the other {(~in_summer).sum():,} "
+      f"({dt.date(2000, other[0], 1):%B} to {dt.date(2000, other[-1], 1):%B}) are there because I built the store for an earlier notebook.")
+
+#%% md
+### 4.3 Load the saved crossing dates
+
+Here I load the dates `build/` saved and find the sea cell nearest your beach.
+
+#%% code
+P = np.load("data/onset_product.npz")
+lat, lon, years = P["lat"], P["lon"], P["years"].astype(int)
+BOX = (lon[0] - 0.025, lat[0] - 0.025, lon[-1] + 0.025, lat[-1] + 0.025)   # west, south, east, north
+AREA = f"{round(BOX[1], 1):g} to {round(BOX[3], 1):g}° N and {bh.lon_txt(BOX[0])} to {bh.lon_txt(BOX[2])}"
+if not (BOX[1] <= POINT[0] <= BOX[3] and BOX[0] <= POINT[1] <= BOX[2]):
+    raise bh.Stop(f"{PLACE} ({bh.fmt_ll(*POINT)}) is outside the saved dates, which cover {AREA}. Pick a beach inside that area.")
+assert int(P["threshold_count"]) == 1500             # 15.00 °C in the stored hundredths
+la_, lo_ = sst.lat.values, sst.lon.values            # the store's pieces that hold this area
+pieces = len({int(np.abs(la_ - v).argmin()) // piece[1] for v in lat[[0, -1]]}) * \
+    len({int(np.abs(lo_ - v).argmin()) // piece[2] for v in lon[[0, -1]]})
+print(f"These dates were built on {P['built']} by {P['script']} from {int(P['crops_checked']):,} summer days of {AREA}, each "
+      f"read through this store ({pieces} pieces a day): {str(P['read']).replace('GETs', 'requests').split(';')[0]}. Each "
+      f"day's values were checked against a saved fingerprint. The build "
+      f"{'used' if SNAPSHOT in str(P['source']) else 'did not use'} this same store version ({SNAPSHOT}).")
+AP = pd.read_csv("outputs/access_patterns_v2.csv").query("task == 'A'")   # build/access_patterns_v2.py
+HEAD.update(rebuild_requests=f"{int(AP.iloc[0].requests):,}", rebuild_wait=AP.iloc[0].wait, store_snapshot=SNAPSHOT)
+onset = P["onset_doy"].astype(int)
+sea = (P["valid_days"] > 0).any(0)
+after = onset - np.array([bh.may15(y) for y in years])[:, None, None]   # days after 15 May (for dated cells)
+places = pd.read_csv("data/beaches.csv")             # the beaches of the table in section 5.2
+mine = (places.lat == POINT[0]) & (places.lon == POINT[1])
+LISTED = bool(mine.any())                            # your beach is in data/beaches.csv: saved series exist for it
+if not LISTED:
+    places.loc[len(places)] = [PLACE, *POINT]
+    mine = pd.Series(places.index == len(places) - 1)
+NAME = places.beach[mine].iloc[0]
+
+#%% code
+iy, ix, KM = bh.nearest(lat, lon, sea, *POINT)
+HEAD.update(cell=bh.fmt_ll(lat[iy], lon[ix]), cell_km=round(KM, 1), years_label=f"{years[0]}-{years[-1]}", n_years=len(years))
+spacing = (5.56, 5.56 * np.cos(np.radians(lat.mean())))   # km between cell centres, north-south and east-west
+km_to_land = ndimage.distance_transform_edt(sea, sampling=spacing)
+# POINT inside the cell and a land cell next to it: the cell covers both shore and sea
+coast = abs(lat[iy] - POINT[0]) <= 0.025 and abs(lon[ix] - POINT[1]) <= 0.025 and km_to_land[iy, ix] < 8
+print(f"For {PLACE}, the nearest sea cell is {HEAD['cell']}, {KM:.1f} km from POINT"
+      + (". POINT lies inside it, so the cell covers both shore and sea." if coast else "."))
+if KM > 10:
+    print(f"Warning: that is more than 10 km away, so the numbers below describe that sea, not {PLACE}.")
+beach = pd.DataFrame({"onset": [bh.doy_text(y, d) for y, d in zip(years, onset[:, iy, ix])],
+                      "days_after_15_may": np.where(onset[:, iy, ix] > 0, after[:, iy, ix], np.nan),
+                      "days_15C_jun_sep": P["days_15_jun_sep"][:, iy, ix],
+                      "days_below_15C_after_crossing": np.where(onset[:, iy, ix] > 0, P["days_below_after"][:, iy, ix], np.nan),
+                      "sea_15_may_c": P["sst_0515"][:, iy, ix] / 100}, index=pd.Index(years, name="summer"))
+dated = beach.days_after_15_may.dropna()
+HEAD.update(n_dated=len(dated), n_left=int((onset[:, iy, ix] == -1).sum()), n_not=int((onset[:, iy, ix] == -2).sum()))
+print(f"The sea reached 15 °C (3 days in a row) in {HEAD['n_dated']} of {len(years)} summers. It was already that warm on "
+      f"15 May in {HEAD['n_left']} summers, and had not got there by 30 Sep in {HEAD['n_not']}. The right panel of the figure in "
+      "section 5 shows each summer.")
+if len(dated) >= 10 and dated.max() - dated.min() <= 3:
+    print(f"Caution: here the date moves by only {dated.max() - dated.min():.0f} days across {len(dated)} summers, far "
+          "less than at most sea cells; treat this cell with care.")
+# A cell further out: the nearest whose centre is at least 15 km from any land cell's centre.
+oj, oi, out_km = bh.nearest(lat, lon, km_to_land >= 15, *POINT)
+o_out = onset[:, oj, oi]
+HEAD.update(out_cell=bh.fmt_ll(lat[oj], lon[oi]), out_km=round(out_km), out_n_dated=int((o_out > 0).sum()),
+            out_typical=bh.date_of(after[:, oj, oi].mean()) if (o_out > 0).all() else None)
+HEAD["out_text"] = (None if (oj, oi) == (iy, ix) else          # the beach cell is itself 15 km or more from land
+                    f"a cell further out to sea, {HEAD['out_km']} km from POINT ({HEAD['out_cell']}), "
+                    + (f"passed 15 °C on {HEAD['out_typical']} on average" if HEAD["out_typical"] else
+                       f"passed 15 °C in {HEAD['out_n_dated']} of {len(years)} summers"))
+print(f"For comparison, {HEAD['out_text']}." if HEAD["out_text"] else "This cell is already 15 km or more from land.")
+
+#%% md
+### 4.4 Recompute the latest summer live
+
+The latest summer at your beach's cell is read again through the store, one request a day, and dated from scratch. If CEDA does not answer, the saved file is used.
+
+#%% code
+YEAR = int(years[-1])
+r_, c_ = int(np.abs(sst.lat.values - lat[iy]).argmin()), int(np.abs(sst.lon.values - lon[ix]).argmin())   # in the store
+day_index = {str(d)[:10]: k for k, d in enumerate(sst.time.values)}
+days = [f"{d:%Y-%m-%d}" for d in pd.date_range(f"{YEAR}-05-15", f"{YEAR}-09-30")]
+need = len(days)                                     # one cell lies in one stored piece: one request a day
+HEAD["recompute_requests"] = need
+want = {k: int(P[k][-1, iy, ix]) for k in ("onset_doy", "days_15_jun_sep", "days_below_after", "smax", "valid_days")}
+series = pd.read_csv(f"data/summer_{YEAR}_beaches.csv", index_col="date")[NAME] if LISTED else None   # saved daily values
+pieces_saved = pd.read_csv("data/crop_manifest.csv", dtype={"day": str})   # the byte length of each day's UK piece
+size = pieces_saved[pieces_saved.day.str.startswith(str(YEAR))].length.sum()
+print(f"Plan: {need} requests to CEDA (MAX_REQUESTS = {MAX_REQUESTS}), each reading one of the {n_pieces} pieces of that "
+      "day's file" + (f", about {size / 1e6:.0f} MB in all (sizes from the saved manifest, not measured)."
+                      if (r_ // piece[1], c_ // piece[2]) == (3, 1) else "."))
+sent, t = (bh.LIVE["gets"], bh.LIVE["retries"]), time.perf_counter()
+try:
+    if bh.LIVE["gets"] + need > MAX_REQUESTS:
+        raise bh.Skipped(f"its {need} requests exceed MAX_REQUESTS = {MAX_REQUESTS}")
+    values = [bh.ceda_get(lambda k=day_index[d]: int(sst.isel(time=k, lat=r_, lon=c_).values)) for d in days]
+    got = bh.summer_numbers(values, YEAR)            # the same rule, from the 139 values just read
+    same = all(got[k] == v for k, v in want.items())
+    if series is not None:                           # and the 139 values themselves, against the saved series
+        same &= np.array_equal(values, np.round(series.fillna(-327.68).values * 100).astype(int))
+    PATHS["live recompute"] = (f"live, {bh.ceda_sent(sent)}, {time.perf_counter() - t:.0f} s, crossing date "
+                               f"{bh.doy_text(YEAR, got['onset_doy'])}, identical to the saved product: {'yes' if same else 'no'}")
+    print(f"{YEAR} recomputed live: {bh.ceda_sent(sent)}, {time.perf_counter() - t:.0f} s, crossing date "
+          f"{bh.doy_text(YEAR, got['onset_doy'])}, identical to the saved product: {'yes' if same else 'no'}"
+          + (f" (and to the {len(days)} saved daily values)." if series is not None else "."))
+except Exception as e:
+    PATHS["live recompute"] = f"skipped after {bh.ceda_sent(sent)} ({bh.why(e)}); saved product shown"
+    print(f"Live recompute skipped, so the saved product is shown ({e if isinstance(e, bh.Skipped) else 'CEDA did not answer: ' + type(e).__name__}). "
+          f"Sent {bh.ceda_sent(sent)} in {time.perf_counter() - t:.0f} s. The saved {YEAR} date is {bh.doy_text(YEAR, want['onset_doy'])}.")
+
+#%% md
+## 5. Results and visualisation
+
+The map shows the usual crossing date in every cell, and the right panel each summer at your beach.
+
+#%% code
+n_dated_cell = P["n_dated"].astype(int)
+full = sea & (n_dated_cell == len(years))            # dated in every summer: a mean date is fair
+mean_after = np.where(full, np.where(onset > 0, after, 0).sum(0) / len(years), np.nan)
+some = sea & ~full & (P["n_not_reached"] > 0) & (n_dated_cell > 0)
+never = sea & (n_dated_cell == 0) & (P["n_left"] == 0)
+warm = sea & (P["n_left"] > 0)
+HEAD["full_pct"] = round(100 * float(full.sum() / sea.sum()))
+o = onset[:, iy, ix]
+# The date is a first crossing: count the summers in which the sea fell back below 15 °C on a later day.
+fell = pd.Series(P["days_below_after"][:, iy, ix].astype(int), index=years)[o > 0]
+HEAD.update(n_fell=int((fell > 0).sum()), fell_mean=round(float(fell.mean()), 1) if len(fell) else None,
+            fell_mean_fell=round(float(fell[fell > 0].mean()), 1) if (fell > 0).any() else None,   # over those summers
+            fell_max=f"{fell.max()} days, in {fell.idxmax()}" if len(fell) else None)
+HEAD["fell_text"] = (None if not len(fell) else f"after passing it, the sea fell back below 15 °C on a later day in "
+                     f"{HEAD['n_fell']} of {len(fell)} summers" + (f" (most: {HEAD['fell_max']})" if HEAD["n_fell"] else ""))
+# The summer's warmest day (the product's smax): its median over the summers with a value every day, and its range.
+warmest = P["smax"][:, iy, ix][P["smax"][:, iy, ix] > 0] / 100
+HEAD.update(warm_typ=round(float(np.median(warmest)), 1), warm_lo=round(float(warmest.min()), 1),
+            warm_hi=round(float(warmest.max()), 1), warm_n=len(warmest))
+HEAD["warm_text"] = (f"its warmest day is typically {HEAD['warm_typ']:.1f} °C ({HEAD['warm_lo']:.1f}-{HEAD['warm_hi']:.1f} °C "
+                     f"over {HEAD['warm_n']} summers)")
+HEAD["days15"] = round(float(beach.days_15C_jun_sep.mean()))   # June-September days at or above 15 °C: the swimmer's number
+HEAD["days15_text"] = "fewer than 1" if 0 < beach.days_15C_jun_sep.mean() < 0.5 else str(HEAD["days15"])
+typical, SOME, middle = bh.answer(beach, o, years, KM)   # the typical date and the short answer (beach_helpers.py)
+extent = [BOX[0], BOX[2], BOX[1], BOX[3]]
+display(Markdown(bh.hero_figure(f"{OUT}/hero_onset.png", PLACE, lat, lon, extent, (sea, some, never, warm), mean_after,
+                                beach, o, typical, SOME, middle, iy, ix)))
+
+#%% md
+### 5.1 How many days at or above 15 °C?
+
+Here I count the days at or above 15 °C in June-September. The crossing date only says when the sea first got there.
+
+#%% code
+d15 = beach.days_15C_jun_sep
+print(f"On average the sea is at or above 15 °C on {HEAD['days15_text']} of the 122 days of June-September (the count "
+      f"stops at 30 Sep). The fewest was {d15.min()} ({bh.summers_list(d15.index[d15 == d15.min()])}) and the most "
+      f"{d15.max()} ({bh.summers_list(d15.index[d15 == d15.max()])}). Every summer is in {OUT}/summers_at_beach.csv.")
+if HEAD["n_fell"]:
+    print(f"After its first crossing, the sea fell back below 15 °C in {HEAD['n_fell']} of {len(fell)} summers, for "
+          f"{HEAD['fell_mean_fell']} days on average before 30 Sep in those summers. Passing the line once does not "
+          "mean the sea stays above it.")
+if HEAD["n_dated"] == len(years):
+    fit = stats.linregress(dated.index, dated.values)
+    half = stats.t.ppf(0.975, len(dated) - 2) * fit.stderr * 10
+    HEAD.update(trend=round(float(fit.slope * 10), 1), trend_ci=round(float(half), 1))
+    HEAD["trend_text"] = (f"no clear trend in {len(dated)} summers ({HEAD['trend']:+.1f} ± {HEAD['trend_ci']} days per decade)"
+                          if abs(HEAD["trend"]) <= half else
+                          f"{'earlier' if fit.slope < 0 else 'later'} by {abs(HEAD['trend'])} ± {HEAD['trend_ci']} days per decade")
+else:
+    HEAD.update(trend=None, trend_text=None)
+print("Trend in the crossing date over the years:", HEAD["trend_text"] or "not measured, because some summers have no date.")
+HEAD["air_text"] = bh.air_link(PLACE, POINT, dated)   # April-May air (ERA5, saved series, 4 beaches)
+if HEAD["air_text"]:
+    print(f"April-May air: {HEAD['air_text']}.")
+
+#%% md
+### 5.2 How does your beach compare?
+
+I picked fifteen beaches (plus yours if missing) and use each one's nearest 5 km sea cell. They are sorted by summers past 15 °C, then by average date over those summers, shown if at least half passed. The beach type (sediment: sand, shingle or mud) and urban share of land come from EODH's CHUK maps (2023, 100 m), in the 5 km square around each beach.
+
+#%% code
+# The 5 km square around your beach in two CHUK maps (cloud-optimised GeoTIFFs on eocis.org), cut out by EODH's
+# TiTiler service: one request per map returns the square (50 x 50 cells of 100 m) as an array. Fallback and other
+# rows: data/chuk_beaches.csv (build/chuk_beaches.py, the same squares).
+from rasterio.warp import transform as to_bng
+
+CHUK = "https://eocis.org/data/chuk_geospatial/EOCIS-CHUK_GEOSPATIAL_INFORMATION-L4-"
+CHUK_FILES = {"land cover": CHUK + "LANDCOVER-MERGED-2023-fv1.1.tif", "urban": CHUK + "BUILTAREA_URBAN-MERGED-2023-fv1.1.tif"}
+CHUK_BYTES = 8_367_544 + 40_252_866                  # the two files' sizes on eocis.org (HTTP HEAD, 11 Dec 2026)
+TITILER = "https://eodatahub.org.uk/titiler/core/cog/bbox/{},{},{},{}/50x50.npy"
+GROUPS = {"sediment": (16, 18), "rock": (15, 17), "saltmarsh": (19,)}   # supralittoral and littoral classes
+NOT_LAND = (-1, 0, 13, 14)                           # no data, (undocumented 0), saltwater, freshwater
+
+
+def square(url, la, lo):
+    """The 50 x 50 cells around (la, lo) on the maps' 100 m British National Grid, or None outside the maps."""
+    (x,), (y,) = to_bng("EPSG:4326", "EPSG:27700", [lo], [la])
+    x0, y0 = 100 * int(np.floor(x / 100)) - 2500, 100 * int(np.floor(y / 100)) - 2400   # the point's cell in the middle
+    r = bh.capped_get("eodatahub.org.uk", TITILER.format(x0, y0, x0 + 5000, y0 + 5000),
+                      params=dict(url=url, coord_crs="epsg:27700", dst_crs="epsg:27700"))
+    values, mask = np.load(io.BytesIO(r.content))    # the values, then TiTiler's mask (0: outside the map)
+    return values if mask.any() else None
+
+
+def describe(cover, urban):
+    """Beach type (the most common shore group if it has 1.5 times the next) and urban share of the land."""
+    land = ~np.isin(cover, NOT_LAND)
+    count = {g: int(np.isin(cover, v).sum()) for g, v in GROUPS.items()}
+    top, second = sorted(count, key=count.get, reverse=True)[:2]
+    kind = "none mapped" if not count[top] else top if count[top] >= 1.5 * count[second] else f"mixed {top} and {second}"
+    return dict(land_cells=int(land.sum()), sea_cells=int((cover == 13).sum()), **{f"{g}_cells": c for g, c in count.items()},
+                beach_type=kind, urban_share_of_land=round(float(urban[land].mean()), 2) if land.any() else np.nan)
+
+
+#%% code
+chuk = pd.read_csv("data/chuk_beaches.csv").set_index("beach")
+saved = chuk.loc[NAME] if LISTED else None
+t, sent, got_bytes = time.perf_counter(), bh.OTHER["eodatahub.org.uk"]["gets"], bh.OTHER["eodatahub.org.uk"]["bytes"]
+try:
+    cover, urban = [square(u, *POINT) for u in CHUK_FILES.values()]
+    if cover is None:
+        raise bh.Skipped("your beach is outside the CHUK maps")
+    live = describe(cover, urban)
+    same = saved is not None and all(v == saved[k] or (pd.isna(v) and pd.isna(saved[k])) for k, v in live.items())
+    PATHS["CHUK"] = (f"live through EODH's TiTiler, {bh.OTHER['eodatahub.org.uk']['gets'] - sent} requests, "
+                     f"{time.perf_counter() - t:.1f} s" + (f", identical to the saved row: {'yes' if same else 'no'}" if saved is not None else ""))
+    print(f"The two maps are {CHUK_BYTES / 1e6:.1f} MB of files on eocis.org. TiTiler cut the squares out on EODH's side "
+          f"and sent back only {(bh.OTHER['eodatahub.org.uk']['bytes'] - got_bytes) / 1e3:.0f} kB.")
+except Exception as e:
+    live = None
+    PATHS["CHUK"] = f"saved file used ({bh.why(e)}; {bh.OTHER['eodatahub.org.uk']['gets'] - sent} request(s) sent)"
+print(f"Land cover and built area at {PLACE}: {PATHS['CHUK']}.")
+
+#%% code
+def urban_text(share):
+    """Urban share of the land, to the nearest 10% (it moves by over 10 points if the square shifts under 1 km)."""
+    return "-" if pd.isna(share) else "under 5%" if share < 0.05 else f"about {int(share * 10 + 0.5) * 10}%"
+
+
+rows = []
+for k, b in places.iterrows():
+    j, i, km = bh.nearest(lat, lon, sea, b.lat, b.lon)
+    days_ = after[:, j, i][onset[:, j, i] > 0]
+    w = P["smax"][:, j, i][P["smax"][:, j, i] > 0] / 100   # warmest day of each complete summer, °C
+    enough = 2 * len(days_) >= len(years)             # an average of fewer than half the summers is not shown
+    c = live if (mine[k] and live is not None) else chuk.loc[b.beach] if (LISTED or not mine[k]) else None
+    rows.append({"beach": b.beach, "km to its 5 km sea cell": round(km, 1),
+                 "summers that passed 15 °C": f"{len(days_)} of {len(years)}",
+                 "average date (those summers)": bh.date_of(days_.mean()) if enough else "-",
+                 "earliest - latest": f"{bh.date_of(days_.min())} - {bh.date_of(days_.max())}" if enough else "-",
+                 "typical warmest day, °C (range)": f"{np.median(w):.1f} ({w.min():.1f}-{w.max():.1f})" if len(w) else "-",
+                 "beach type (CHUK)": c["beach_type"] if c is not None else "-",
+                 "urban share of land (CHUK)": urban_text(c["urban_share_of_land"]) if c is not None else "-",
+                 "_n": len(days_), "_mean": days_.mean() if len(days_) else np.inf, "_mine": bool(mine[k])})
+table = pd.DataFrame(rows).sort_values(["_n", "_mean"], ascending=[False, True]).reset_index(drop=True)
+rank = int(table.index[table._mine][0]) + 1
+every, few = table[table._n == len(years)], table[2 * table._n < len(years)]   # every summer; fewer than half
+HEAD["beaches_text"] = "; ".join([f"{len(every)} of {len(table)} beaches passed 15 °C every summer"]
+                                 + ([f"{', '.join(few.beach)} in {few._n.max()} or fewer"] if len(few) else []))
+HEAD["rank_text"] = f"{PLACE} comes {bh.ordinal(rank)} of {len(table)} beaches, sorted by summers past 15 °C, then by average date"
+table = table.drop(columns=["_n", "_mean", "_mine"]).set_index("beach")
+table.to_csv(f"{OUT}/beaches.csv")
+display(table)
+at_cell = table.index[table["km to its 5 km sea cell"] < 0.1]
+if len(at_cell):                                     # a point set on the cell centre (offshore), not on the beach
+    print(f"A distance of 0.0 km means the point for {', '.join(at_cell)} is set at its sea cell's centre (see DATA_SOURCES.md).")
+print("The average date and the range only count the summers that passed 15 °C ('-' when fewer than half did).")
+odd = table.index[table["beach type (CHUK)"] == "saltmarsh"]
+print("The beach type is the most common CHUK shore class in the 5 km square, which is not the same as a survey of the "
+      "beach itself" + (f" ({', '.join(odd)}, for example, comes out as saltmarsh)" if len(odd) else "")
+      + ". Beach type and urban share describe the shore. They are there for context and are not used to explain the dates.")
+print(f"{bh.CHUK_CREDIT}. {bh.SST_CREDIT}.")
+
+#%% md
+#### How warm the sea gets
+
+#%% code
+# Every sea cell's typical warmest day: the median of its 21 summers' warmest days (15 May-30 Sep; grey where a summer
+# has a gap), with the 15 °C line and the beaches of the table. Each beach is set beside the sea at its latitude on its
+# own side: the same 1° band of latitude, west of 4° W (the west coast), 4° W-0°, 0-5° E or 5-10° E.
+SIDES = [(-99, -4, "west of 4° W"), (-4, 0, "4° W-0°"), (0, 5, "0-5° E"), (5, 99, "5-10° E")]
+typ_warm = np.where((P["smax"] > 0).all(0), np.median(P["smax"], 0) / 100, np.nan)
+nearest_sea = lambda la, lo: bh.nearest(lat, lon, sea, la, lo)[:2]   # noqa: E731
+
+
+def backdrop(j, i):
+    """The median typical warmest day of the sea cells in the same 1° band of latitude and on the same side, and its label."""
+    la = int(np.floor(lat[j]))
+    w, e, side = next(s_ for s_ in SIDES if s_[0] <= lon[i] < s_[1])
+    return np.nanmedian(typ_warm[(lat >= la) & (lat < la + 1)][:, (lon >= w) & (lon < e)]), f"{la}-{la + 1}° N, {side}"
+
+
+def summers_text(j, i):
+    when = [f"{bh.doy_text(y, d)} {y}" for y, d in zip(years, onset[:, j, i]) if d > 0]
+    ref, where = backdrop(j, i)
+    return (f"passed 15 °C in {len(when)} of {len(years)} summers" + (f" ({', '.join(when)})" if len(when) <= 3 else "")
+            + f"; typical warmest day {typ_warm[j, i]:.1f} °C (median sea cell at {where}: {ref:.1f} °C)")
+
+
+below = {}                                           # how far each beach sits below the sea at its latitude and side
+for name in dict.fromkeys(("Ayr", "Aberdeen", NAME, "Brighton")):   # your beach too; no repeats
+    b = places[places.beach == name].iloc[0]
+    jb, ib = nearest_sea(b.lat, b.lon)
+    below[name] = round(float(typ_warm[jb, ib] - backdrop(jb, ib)[0]), 1)
+    print(f"{name}: {summers_text(jb, ib)}.")
+cool = sorted((v, k) for k, v in below.items() if v <= -0.5)
+print("Typical warmest day against the sea at the same latitude and side: "
+      + (", ".join(f"{k} {v:+.1f} °C" for v, k in cool) + " below it" if cool else "no beach printed here is 0.5 °C below it")
+      + f"; {', '.join(f'{k} {v:+.1f} °C' for k, v in below.items() if v > -0.5)}.")
+band = pd.Series({f"{la:.0f}-{la + 1:.0f}° N": np.nanmedian(typ_warm[(lat >= la) & (lat < la + 1)])
+                  for la in range(48, int(lat.max()), 2)})
+print("Typical warmest day of all sea cells, by latitude: " + "; ".join(f"{k} {v:.1f} °C" for k, v in band.items()) + ".")
+display(Markdown(bh.warmest_map(f"{OUT}/warmest_day_map.png", lat, lon, sea, extent, typ_warm, places, nearest_sea,
+                                band, AREA)))
+
+#%% md
+#### Summer by summer
+
+#%% code
+# Every summer's map side by side on one fixed colour scale, so summers can be compared. No file read, no request.
+land = np.broadcast_to(~sea, onset.shape)
+smax_y = np.where(~land & (P["smax"] > 0), P["smax"] / 100, np.nan).astype(np.float32)   # °C; NaN: land or a gap
+date_y = np.where(~land & (onset > 0), after, np.nan).astype(np.float32)                 # days after 15 May
+VIEWS = {   # classes under the colours: 0 land, 1 gap in that summer, 2 not reached, 3 already warm on 15 May
+    "warmest day of the summer (°C)": dict(
+        data=smax_y, cls=np.where(land, 0, np.where(np.isnan(smax_y), 1, np.nan)).astype(np.float32), cmap="Oranges",
+        lim=(12, 20), label="warmest day of the summer, °C (15 May-30 Sep)"),   # the scale of the map above
+    "date the sea passed 15 °C": dict(
+        data=date_y, cls=np.where(land, 0, np.select([onset == -2, onset == -1, onset > 0], [2, 3, np.nan], 1)).astype(np.float32),
+        cmap="Oranges_r", lim=tuple(np.nanpercentile(date_y, [2, 98])), dates=True,   # 2nd-98th percentile of all summers
+        label="date the sea passed 15 °C (3 days in a row)")}
+
+
+def at_beach(mode, k):
+    v = VIEWS[mode]["data"][k, iy, ix]
+    if mode.startswith("warmest"):
+        return f"{v:.1f} °C" if np.isfinite(v) else "gap in the record"
+    return bh.doy_text(years[k], onset[k, iy, ix])
+
+
+(lo_w, hi_w), (lo_d_, hi_d_) = VIEWS["warmest day of the summer (°C)"]["lim"], VIEWS["date the sea passed 15 °C"]["lim"]
+print(f"Every summer on the same colour scale: warmest day {lo_w}-{hi_w} °C (darker is warmer), crossing date "
+      f"{bh.date_of(lo_d_)}-{bh.date_of(hi_d_)} (darker is earlier).")
+bh.year_panel(f"{OUT}/warmest_day_by_year.png", lat, lon, years, VIEWS, iy, ix, PLACE)
+cells_ = np.isfinite(smax_y).sum((1, 2))
+share = np.where(cells_ > 0, 100 * (np.nan_to_num(smax_y) >= 15).sum((1, 2)) / np.maximum(cells_, 1), np.nan)
+k_lo, k_hi = int(np.nanargmin(share)), int(np.nanargmax(share))
+here = smax_y[:, iy, ix]
+display(Markdown(f"*Figure description:* {len(years)} small maps, one per summer {HEAD['years_label']}, of the sea from "
+                 f"{AREA}, each coloured by that summer's warmest day on the same scale, from pale ({lo_w} °C or less) to dark "
+                 f"orange ({hi_w} °C or more), with a blue line at 15 °C and a black circle at {PLACE}. The share of sea "
+                 f"cells whose warmest day reached 15 °C runs from {share[k_lo]:.0f}% in {years[k_lo]} to {share[k_hi]:.0f}% in "
+                 f"{years[k_hi]}" + (f"; at {PLACE}'s cell it runs from {np.nanmin(here):.1f} °C ({years[int(np.nanargmin(here))]}) "
+                                     f"to {np.nanmax(here):.1f} °C ({years[int(np.nanargmax(here))]})." if np.isfinite(here).any() else ".")))
+
+#%% md
+Below, each summer is a map you can move and click. Basemap © OpenStreetMap, © CARTO.
+
+#%% code
+display(bh.year_map(lat, lon, sea, years, VIEWS, iy, ix, PLACE, at_beach, HAVE_LONBOARD))
+
+#%% md
+### 5.3 Can you trust the dates?
+
+For a big part of my career I built pipelines for data from underwater buoys, so here I test the satellite dates against measurements in the water: moored buoys at {{trust_sites}} sites, from outside EODH.
+
+#%% code
+buoys = pd.read_csv("data/buoys_daily.csv", parse_dates=["date"])
+meta = json.load(open("data/buoys.json"))["buoys"]
+rows = []
+for name, m in meta.items():
+    j, i, _ = bh.nearest(lat, lon, sea, m["lat"], m["lon"])
+    s = buoys[buoys.buoy == name].set_index("date").temp_c
+    for k, y in enumerate(years):
+        b = bh.buoy_onset(s, y) if (s.index.year == y).any() else None
+        if isinstance(b, int) and onset[k, j, i] > 0:   # both dated (a gap before the crossing leaves a summer out)
+            rows.append(dict(buoy=name, cell=(j, i), summer=y, buoy_day=b - bh.may15(y), satellite_day=onset[k, j, i] - bh.may15(y)))
+trust = pd.DataFrame(rows)
+trust["difference"] = trust.satellite_day - trust.buoy_day
+gap = trust.difference
+shared = trust.groupby("cell").buoy.nunique()
+n_shared = int(trust.cell.isin(shared[shared > 1].index).sum())
+worst = trust.loc[gap.abs().idxmax()]
+near = min(meta, key=lambda n: bh.km_from(*POINT, meta[n]["lat"], meta[n]["lon"]))
+HEAD.update(trust_n=len(trust), trust_buoys=trust.buoy.nunique(), trust_sites=trust.cell.nunique(),
+            trust_median=int(round(float(gap.median()))), trust_mae=round(float(gap.abs().mean()), 1),
+            trust_in3=int((gap.abs() <= 3).sum()), trust_in7=int((gap.abs() <= 7).sum()), trust_shared=n_shared,
+            trust_worst=f"{int(worst.difference):+d} days ({worst.buoy}, {worst.summer})")
+print("Satellite minus buoy, days (+: the satellite cell crosses later):")
+print(trust.groupby("buoy", sort=False).difference.agg(summers="size", median="median",
+                                                        mean_abs=lambda v: round(v.abs().mean(), 1)).to_string())
+print(f"Across all {HEAD['trust_buoys']} buoys ({HEAD['trust_sites']} sites) and {HEAD['trust_n']} summers, the median "
+      f"difference is {HEAD['trust_median']} days and the two dates are {HEAD['trust_mae']} days apart on average. "
+      f"{HEAD['trust_in3']} summers agree within 3 days and {HEAD['trust_in7']} within 7 days. The worst is "
+      f"{HEAD['trust_worst']}. {n_shared} of these summers come from two buoys in the same satellite cell, so they are not "
+      "independent.")
+print(f"The buoy nearest {PLACE} is {near}, {bh.km_from(*POINT, meta[near]['lat'], meta[near]['lon']):.0f} km away, so "
+      "this tests the record at the buoys, not at your beach.")
+bh.trust_figure(f"{OUT}/trust_check.png", trust)
+display(Markdown(f"*Figure description:* a scatter of {HEAD['trust_n']} buoy summers; across, the date the buoy passed "
+                 f"15 °C; up, the date the nearest satellite cell did. Points near the diagonal agree; {HEAD['trust_in7']} "
+                 f"lie in the shaded band within 7 days of it; the furthest is {HEAD['trust_worst']}."))
+
+#%% md
+### Interpretation
+
+For the beach you chose:
+
+#%% code
+cap = lambda s: s[:1].upper() + s[1:]                # noqa: E731  (a sentence that starts with a HEAD phrase)
+lines = [f"- Off {PLACE}, the sea is at or above 15 °C on {HEAD['days15_text']} of the 122 days of June-September, on average.",
+         f"- {cap(HEAD['when'])}."]
+lines.append(f"- The 5 km cell {'covers both shore and sea at ' + PLACE if coast else 'has its centre ' + str(HEAD['cell_km']) + ' km from POINT'}"
+             + (f", and {HEAD['out_text']}." if HEAD["out_text"] else "."))
+if HEAD["trend_text"]:
+    lines.append(f"- Trend in the crossing date over the years: {HEAD['trend_text']}.")
+lines.append(f"- At {HEAD['trust_buoys']} buoys ({HEAD['trust_sites']} sites), over {HEAD['trust_n']} summers, the satellite cell's date was a "
+             f"median of {HEAD['trust_median']} days from the buoy's, and the two were {HEAD['trust_mae']} days apart on average. "
+             f"{HEAD['trust_in7']} of the {HEAD['trust_n']} were within a week, and the worst was {HEAD['trust_worst']}. That tests the record at the buoys, not at {PLACE}.")
+lines.append(f"- In the beach table, {HEAD['rank_text']} (section 5.2).")
+if HEAD.get("air_text"):
+    lines.append(f"- {cap(HEAD['air_text'])}.")
+lines.append("- The crossing date is not a safe date. It is the first date the sea reached the Met Office's cold water shock "
+             "line, and the sea can fall back below the line afterwards" + (f" ({HEAD['n_fell']} of {HEAD['n_dated']} summers here)" if HEAD["fell_text"] else "")
+             + ". Water above 15 °C is still not safe." if HEAD["n_dated"] else
+             f"- Off {PLACE} the sea stayed below the Met Office's cold water shock line, 15 °C, in every summer by this rule. "
+             "Water above 15 °C would not be safe either.")
+display(Markdown("\n".join(lines)))
+
+#%% md
+### 5.4 Save the results
+
+The map is saved as a cloud-optimised GeoTIFF and the tables as CSV files, in `outputs/`.
+
+#%% code
+import rasterio
+from rasterio.transform import from_origin
+
+profile = dict(driver="COG", width=lon.size, height=lat.size, count=2, dtype="float32", crs="EPSG:4326", nodata=np.nan,
+               transform=from_origin(BOX[0], BOX[3], 0.05, 0.05), compress="deflate")
+with rasterio.open(f"{OUT}/onset_15C.tif", "w", **profile) as dst:
+    for band_k, (name, grid_) in enumerate([(f"average days after 15 May to pass 15 C, {HEAD['years_label']} (cells dated every "
+                                             "summer)", mean_after),
+                                            ("summers that passed 15 C by 30 Sep", np.where(sea, n_dated_cell, np.nan))], start=1):
+        dst.write(grid_[::-1].astype("float32"), band_k)
+        dst.set_band_description(band_k, name)
+beach.to_csv(f"{OUT}/summers_at_beach.csv")
+trust.drop(columns="cell").to_csv(f"{OUT}/trust_check.csv", index=False)
+json.dump(HEAD, open(f"{OUT}/headline.json", "w"), indent=1)
+requests_line = bh.request_summary()
+PATHS["run seconds"] = round(time.time() - T0)
+json.dump(PATHS, open(f"{OUT}/run_paths.json", "w"), indent=1)
+print(f"Wrote {OUT}/onset_15C.tif (cloud-optimised, 2 bands), {OUT}/summers_at_beach.csv ({len(beach)} summers), "
+      f"{OUT}/trust_check.csv, {OUT}/beaches.csv and {OUT}/headline.json.")
+print(f"The whole notebook took {time.time() - T0:.0f} s. Requests sent: {requests_line}. {OUT}/run_paths.json records what "
+      "each step read live or from saved files.")
+
+#%% md
+## 6. EO Data Hub capability demonstrated
+
+**EODH functionality used:**
+
+- I used `pyeodh` to find three collections from two EOCIS families (sea temperature, CHUK land maps) and each day's reference file.
+- I combined 4,478 of those daily reference files into one 1.6 MB Icechunk store. That let me open 21 summers as one array and read them in place.
+- EODH's TiTiler cuts the CHUK squares out on the server and draws the map's land-cover tiles.
+- I ran it in the notebook service on 15 Dec 2026, where the whole notebook took 82 s.
+
+**Why the Hub is useful for this workflow:** I found sea and land data in one open catalogue, readable in place. What surprised me was the cost of one file a day over a long series. The figure is my attempt to see why.
+
+#%% code
+# Requests needed for 21 summers at one beach, by how the data is stored (build/access_patterns_v2.py, offline: the pace
+# measured while the build re-read every summer day through the store; the stored-by-time row is an estimate).
+from IPython.display import Image
+
+display(Image("outputs/access_patterns_v2.png", width=760))
+SHORT = {"Today": "today's one file per day", "Same": "the same with icechunk's default settings",
+         "Proposed": "a copy stored by time (estimate)", "What": "what this notebook ships (saved result and one summer live)"}
+display(Markdown("*Figure description:* horizontal bars, on a log scale, of the web requests needed for "
+                 f"{len(years)} summers ({int(AP.iloc[0].requests):,} days) of daily sea temperature at one beach: "
+                 + "; ".join(f"{SHORT[r.pattern.split()[0].rstrip(':,')]} {int(r.requests):,} ({r.wait})"
+                             for r in AP.itertuples()) + "."))
+
+#%% md
+## 7. Conclusions and next steps
+
+Off {{place}}, the sea is at or above 15 °C on {{days15_text}} days a summer on average, and passed 15 °C in {{n_dated}} of {{n_years}} summers. In the beach table, {{beaches_text}}.
+
+**Limitations.** The cell is 5 km wide, and shore water can be warmer or colder. Values are daily, with cloudy days filled in from nearby, and 2022-2023 come from the interim extension. No buoy sits in the North Sea or off England's south coast, and the buoys only test the date in summers when both reach 15 °C. This is really just exploratory work, not a validated assessment.
+
+**Next steps.** The capped `build/` scripts can rebuild the dates for another area. I'd like to extend the record past 2023. Other datasets could be used for validation such as NOAA's OISST. EOCIS night land temperature could also be used to compare how the sea and the land cool.
+
+**Looking further ahead.** The Icechunk store used in this notebook is virtual: it points at one netCDF file a day, so a long series at one beach still takes one read per day (section 6). The change I'd most like to see is a copy of long daily records whose chunks run along time, many days each. A COG holds one map, so it can't do that, but Zarr can. Kept in Icechunk on EODH, the copy could grow as new days arrive, with every version kept, and the Hub's TiTiler, which already has an xarray endpoint, could draw maps like the year map from it, without a running kernel.
+
+#%% md
+## (Optional) References and acknowledgements
+
+- Met Office (2025) Cold water shock: what it is and how to stay safe. https://www.metoffice.gov.uk/blog/2025/cold-water-shock-how-to-stay-safe
+- Embury, O. et al. (2024) Satellite-based time-series of sea-surface temperature since 1980 for climate applications. *Scientific Data* 11, 326. https://doi.org/10.1038/s41597-024-03147-w
+- Hersbach, H. et al. (2023) ERA5 hourly data on single levels. C3S Climate Data Store. https://doi.org/10.24381/cds.adbb2d47
+- Morris, D. J., Pinnegar, J. K., Maxwell, D. L., et al. (2018) Over 10 million seawater temperature records for the United Kingdom Continental Shelf between 1880 and 2014 from 17 Cefas (United Kingdom government) marine data systems. *Earth System Science Data* 10, 27-51. https://doi.org/10.5194/essd-10-27-2018
+- Bozec, Y., Loisel, S. and Bureau, S. (2025) ASTAN cardinal buoy data. SEANOE. https://doi.org/10.17882/106537
+- Lloyd-Hughes, B., Griffiths, G. and Roesch, M. (2025) EOCIS: Geospatial Information Files V1.1. NERC EDS CEDA. https://doi.org/10.5285/b766867ceadb409da64d480bdbe4057d
+- EO DataHub documentation. https://docs.eodatahub.org.uk/
+
+### Acknowledgements
+
+EOCIS data served by CEDA and eocis.org. Contains modified Copernicus Climate Change Service information [2026]. Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland. Includes Crown copyright, Cefas 2026. ASTAN buoy data: SEANOE (CC BY 4.0). Basemap © OpenStreetMap contributors (ODbL), © CARTO.
+
+#%% md
+## Copyright and licensing
+
+By submitting this notebook, the author(s) confirm that they have the right to publish the submitted material and are content for the methods and intellectual property disclosed in the submission to be publicly accessible under the licences stated below.
+
+### Code
+
+Unless a code cell or third-party component is explicitly identified otherwise, **original code written for this notebook is licensed under the MIT License**, a copy of which is available in the Competition repository.
+
+_**Copyright:** © 2026 Loïc Houpert_
+
+
+### Notebook text, original figures and other original non-code content
+
+Unless otherwise stated, original non-code content created by the author(s) for this notebook is licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** licence.
+
+This includes original explanatory text, diagrams, tables and figures where the author(s) own the necessary rights. Attribution should identify the author(s), notebook title, year, and licence.
+
+### Data and third-party material
+
+Entrants must ensure that any data they contribute themselves is appropriately licensed for public access and reuse. If a dataset cannot legally be redistributed, do not use it.
+
+### Third-party copyright notices
+
+Retain all required copyright, attribution and licence notices for third-party material.
+
+- **Sea temperature:** EOCIS SST CDR v3.0 and its interim extension (ICDR v3.0), `analysed_sst` (ESA CCI, C3S, NERC EOCIS; Embury et al. 2024), CC BY 4.0, via EO DataHub and CEDA. The dates, maps, tables and files in `data/` and `outputs/` built from it are modified from the original data.
+- **Land cover and built area:** EOCIS CHUK Geospatial Information v1.1, 2023 (Lloyd-Hughes, B., Griffiths, G. and Roesch, M. 2025, NERC EDS Centre for Environmental Data Analysis, doi:10.5285/b766867ceadb409da64d480bdbe4057d), CC BY 4.0, via EO DataHub (TiTiler); derived values in `data/chuk_beaches.csv`.
+- **ERA5:** Contains modified Copernicus Climate Change Service information [2026]. Hersbach, H. et al. (2023) ERA5 hourly data on single levels, doi:10.24381/cds.adbb2d47; CC BY 4.0; extract in `data/fallback/era5_spring.csv`.
+- **Irish Weather Buoy Network (M2-M5):** Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland, CC BY 4.0.
+- **Cefas Liverpool Bay SmartBuoy and WaveNet:** includes Crown copyright, Cefas 2026; Open Government Licence v3.0 (Morris et al. 2018, doi:10.5194/essd-10-27-2018).
+- **ASTAN cardinal buoy, Roscoff:** Bozec, Y., Loisel, S. and Bureau, S. (2025), SEANOE, doi:10.17882/106537, CC BY 4.0.
+- **Basemap of the interactive map:** © OpenStreetMap contributors (OpenStreetMap data under the Open Database Licence), © CARTO. Loaded by the reader's browser; not stored in this repository.
+- **Quotation in section 1:** one sentence from Met Office (2025), Cold water shock: what it is and how to stay safe, © Crown copyright, quoted with attribution (the Met Office website terms provide for reuse under the Open Government Licence v3.0).
+
+### Author declaration
+
+By submitting this notebook, the author(s) confirm that, to the best of their knowledge:
+
+- they have permission to publish all material included in the submission;
+- the licensing and attribution information supplied is accurate;
+- no confidential information, credentials or material that cannot lawfully be made public has been included;
+- third-party licence conditions have been followed, including conditions applying to derived works; and
+- they understand that the submitted notebook, its methods and the intellectual property intentionally disclosed within it will be publicly accessible.
+
+
+_NOTE_: This template provides a practical licensing structure for the competition and **is not legal advice. Authors remain responsible for checking the terms that apply to material they use**.
+
+#%% md
+<div style="margin-top:38px;padding:26px 20px 12px 20px;border-top:2px solid #dbe2ee;text-align:center;font-family:Arial,Helvetica,sans-serif;color:#263d73;">
+<strong>EARTH OBSERVATION DATA HUB</strong>
+<p style="margin-top:18px;font-size:15px;font-weight:600;text-align:center;">Notebook created as part of the EODH Community Notebook Competition 2026.</p>
+</div>

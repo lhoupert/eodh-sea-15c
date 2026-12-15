@@ -1,0 +1,45 @@
+buoy,summer,buoy_day,satellite_day,difference
+Marine Institute M2,2003,81,82,1
+Marine Institute M2,2012,98,86,-12
+Marine Institute M2,2017,108,106,-2
+Marine Institute M2,2022,68,71,3
+Marine Institute M3,2004,22,29,7
+Marine Institute M3,2007,27,27,0
+Marine Institute M3,2008,28,65,37
+Marine Institute M3,2009,39,37,-2
+Marine Institute M3,2014,31,30,-1
+Marine Institute M3,2017,34,33,-1
+Marine Institute M3,2019,48,41,-7
+Marine Institute M3,2021,46,55,9
+Marine Institute M3,2022,54,54,0
+Marine Institute M4,2007,26,25,-1
+Marine Institute M4,2012,86,85,-1
+Marine Institute M4,2014,36,35,-1
+Marine Institute M4,2019,60,59,-1
+Marine Institute M4,2020,86,85,-1
+Marine Institute M4,2021,64,67,3
+Marine Institute M4,2022,73,76,3
+Marine Institute M5,2007,25,25,0
+Marine Institute M5,2011,49,48,-1
+Marine Institute M5,2013,53,52,-1
+Marine Institute M5,2014,29,30,1
+Marine Institute M5,2016,21,22,1
+Marine Institute M5,2019,47,39,-8
+Marine Institute M5,2020,66,66,0
+Marine Institute M5,2021,29,45,16
+Marine Institute M5,2022,31,37,6
+Cefas Liverpool Bay SmartBuoy,2004,23,26,3
+Cefas Liverpool Bay SmartBuoy,2006,22,22,0
+Cefas Liverpool Bay SmartBuoy,2007,25,24,-1
+Cefas Liverpool Bay SmartBuoy,2008,51,25,-26
+Cefas Liverpool Bay SmartBuoy,2009,43,42,-1
+Cefas Liverpool Bay SmartBuoy,2011,42,42,0
+Cefas Liverpool Bay SmartBuoy,2013,45,51,6
+Cefas Liverpool Bay WaveNet,2006,22,22,0
+Cefas Liverpool Bay WaveNet,2008,29,25,-4
+Cefas Liverpool Bay WaveNet,2010,31,32,1
+Cefas Liverpool Bay WaveNet,2011,42,42,0
+Cefas Liverpool Bay WaveNet,2012,53,57,4
+Cefas Liverpool Bay WaveNet,2013,42,51,9
+Cefas Liverpool Bay WaveNet,2014,29,31,2
+ASTAN Roscoff,2017,34,34,0

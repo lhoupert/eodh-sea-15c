@@ -1,0 +1,9 @@
+{
+ "catalogue": "live",
+ "EODH collections": "live, 3 of 3 found",
+ "live recompute": "skipped after 0 requests (Skipped: its 139 requests exceed MAX_REQUESTS = 0); saved product shown",
+ "CHUK": "live through EODH's TiTiler, 2 requests, 0.4 s, identical to the saved row: yes",
+ "CEDA requests": "0 requests sent, 0 s",
+ "eodatahub.org.uk requests": "2 sent (cap 4), 0.05 MB",
+ "run seconds": 3
+}

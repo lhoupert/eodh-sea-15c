@@ -1,100 +1,158 @@
-# eodh-community-notebook-competition
+# When does the sea off my beach pass 15 °C?
 
-## Overview 
-Welcome to the EO Data Hub (EODH) Community Notebook Competition where we invite participants to create reproducible and educational notebooks using the Hub's Notebook service and a selection of EODH provided datasets (see the [Catalogue](https://eodatahub.org.uk/static-apps/sg-rc-ui/prod/index.html#/) for details). 
+![The average date the sea passes 15 °C in every 5 km cell, and each summer off Tynemouth](outputs/hero_onset.png)
 
-## Key Dates
-The competition will be open for around 8 weeks, with a number of drop in support and coworking sessions available for you to attend during the course of the competition timeline. If attending the kick-off webinar, you will receive a calendar invite to these support sessions via email.
+I wanted to know when, in a typical summer, the sea off a beach gets past 15 °C. I picked that number because the Met
+Office warns of cold water shock in water below 15 °C. Passing that line does not make the sea safe, so I read the dates
+here as "past the cold water shock line".
 
-| Event | Date |
-| --- | --- |
-| Competition kick-off | Thursday 29th October 2026, 2-3pm |
-| Office hours 1 | Wednesday 11th November 2026, 2-3pm​ |
-| Coworking session 1 | Wednesday 18th November 2026, 2-3pm​ |
-| Office hours 2 | Wednesday 2nd December 2026, 2-3pm​ |
-| Coworking session 2 | Wednesday 9th December 2026, 2-3pm |
-| **Notebook submission deadline** | **Tuesday 15th December 2026 at 23:59** |
+The default beach is Tynemouth (Longsands, on Newcastle's coast). Over the summers of 2003-2023, the sea there is at
+or above 15 °C on 10 of the 122 days of June-September, on average. It passed 15 °C (3 days in a row) in only 12 of
+21 summers, and on 15 July on average when it did. In every one of those 12 summers it fell back below 15 °C afterwards.
 
-Following the kick-off webinar which took place, the below resources are now accessible:
+This is my entry for the [EODH Community Notebook Competition 2026](https://github.com/EO-DataHub/eodh-community-notebook-competition).
 
-* ▶️ [Community Notebook Competition Kick-Off Webinar recording | Autumn 2026 | Thursday 29th October 2026](https://youtu.be/3YWjeEbjSgk?si=aavV1TefMPBFxAVz)
-* 📄 [Community Notebook Competition Kick-Off Webinar slidedeck.pdf](https://github.com/user-attachments/files/34482770/Community.Notebook.Competition.kick-off.webinar.Slidedeck.-.to.share.pdf)
+## What the notebook does
 
-📅 To join the competition support sessions to ask a question, or join our time-blocked coworking sessions for quiet, focussed work, email [enquiries@eodatahub.org.uk](mailto:enquiries@eodatahub.org.uk) to request to be added to the calendar invites.
+`When_does_my_sea_pass_15C.ipynb` works for any beach from Brittany to Shetland. For each summer from 2003 to 2023 it
+counts the days the sea is at or above 15 °C and finds the first day it got there. The data come from the EOCIS
+sea-surface temperature record on the [EO DataHub](https://docs.eodatahub.org.uk/), which the notebook opens as one
+array through an Icechunk store that holds only file addresses.
 
-## Rules
+It recomputes the latest summer at your beach live from CEDA and checks it against the saved answer. It also compares
+fifteen beaches, typed from EODH's CHUK land cover and built area (read through EODH's TiTiler), and maps how warm the
+sea gets. To test the satellite dates, it uses seven moored buoys. When you run it, each summer is also a map you can move (lonboard), with Play, the
+values of any cell you click, and the CHUK land cover drawn by EODH's TiTiler when you zoom in to the shore.
 
-* Participants must use one or more datasets from the EODH catalogue (Notebooks where multiple datasets are integrated score extra). 
-* Participants may combine external datasets if required.  
-* Notebooks **MUST** be reproducible and able to be shared publicly, including self-installation of any package dependencies. This means that **open** datasets must be used so that the notebooks can be run by anyone without needing to purchase data or sign up to any licence.
-* The notebook must conduct some Earth Observation analysis. 
-* The code can be completed using either Python or R. No other code language will be accepted.
-* Machine Learning applications are welcomed, please contact the EODH team with your processing requirements. 
-* Notebooks must be compatible with, and testable on, the EODH Jupyter Notebook environment. We encourage notebook submissions to be developed and hosted within the EODH Jupyter environment. 
-* Please name all authors or contributors to the notebook so that they can be appropriately acknowledged.
-* The template notebook should be followed for all submissions.
-* An individual and/or organisation can submit more than one Notebook.
+I'm Loïc Houpert. I work at Development Seed, and this is a personal project, done in my spare time. It was
+developed with AI assistance. I chose the question, the beaches, the rules and the trade-offs, and I ran the notebook on the EO DataHub. Claude Code (Anthropic) drafted the
+code and the text from my question and decisions, Claude agents ran review passes (science, reader, clean rerun, data
+access), and the scripts in `checks/` test the results.
 
-## Eligibility 
+## Run it on EODH in 3 steps (about 1.5 min)
 
-The notebook can be an individual or collaborative submission and can be submitted on behalf of an organisation, but this is not a requirement.  Everyone is invited to submit, including students, researchers, research groups and institutes, startups, developers and EO professionals. EODH see this competition as an ideal opportunity for early career employees, students and graduates and we encourage submissions from across the academic, industry and public sectors. 
+1. Start the [EO DataHub notebook service](https://docs.eodatahub.org.uk/) (Python image). Clone this repository into
+   your workspace (Git integration) or upload the whole folder, because the notebook reads `beach_helpers.py`, `data/`
+   and `outputs/` next to it.
+2. Open `When_does_my_sea_pass_15C.ipynb` and run all cells. The setup cell installs `icechunk`, `zarr` and `xarray`
+   at fixed versions into `cache/`, for this notebook only, and prints what it did. It adds `lonboard` 0.17.0 and 6
+   helpers to the environment if they are missing, and changes nothing already installed. The setup runs before
+   anything imports `xarray`, and if an install fails the run stops with one plain message. You don't need a login, a
+   key or a password. Section 4.4 then reads one summer from CEDA (139 requests). That took 71-89 s in the measured
+   runs below, so let it run. Section 5.4 prints how long the whole notebook took. In section 5.2, the interactive
+   map of each summer takes the place of a slider of static maps when the run ends. If the slider stays, reload the
+   browser tab once (not the kernel) and run that cell again.
+3. To look at another beach, change `PLACE` and `POINT` (latitude, longitude) in the parameter cell ("Try your beach")
+   and run all cells again. The saved dates cover 47-61.5° N, 12° W-10° E, which is the British Isles with Shetland,
+   the North Sea, the Channel and Brittany. Outside that box the notebook stops with one message. It uses the nearest
+   5 km sea cell, and tells you if that cell is more than 10 km from `POINT`. `checks/check_repoint.py` tests a change
+   of beach at `MAX_REQUESTS = 0` with Plymouth, Scarborough (5 summers not reached), a cell already at 15 °C on 15 May in most
+   summers, an inland point, Southwold (east of 0°, not in the table) and a point outside the box.
 
-## Assessment criteria
+On a laptop on 11 Dec 2026, the whole notebook took 78 s and 96 s of wall time with CEDA answering. The live recompute
+took 71 s for its 139 requests, and 89 s in the run where one request was retried. With CEDA unreachable the notebook
+took about 50 s, and 45 s of that were the recompute's two retry waits before it fell back to the saved file. On
+the EO DataHub on 15 Dec 2026, this version took 82 s, with 139 requests to CEDA and 2 to eodatahub.org.uk. Live
+runs on a laptop on 14 Dec 2026 took 80-96 s.
 
-| Category | Points available | High-scoring description | Scoring areas |
-|---|---:|---|---|
-| **Reproducibility** | 40 points | Robust, openly reproducible and shareable EO workflow that runs end to end on the EODH Jupyter notebooks environment, can be independently reproduced by the EODH assessment team, demonstrates a useful off-the-shelf application and has clear potential to scale. | Execution, Reproducibility, Workflow, Shareability, Scalability, Documentation |
-| **Content (Visualisation OR Outputs)** | 30 points | Engaging notebook-generated visualisation that tells a clear story or brings data to life, OR well-presented, decision-ready outputs are produced by the analysis. | Notebook-generated result, Communication, Presentation quality, Engagement OR Decision-readiness |
-| **Innovation (Use of data)** | 30 points | Multiple EODH datasets are synergised effectively in a scientifically sound analysis that benefits from their combination OR demonstrates an innovative or novel EO use case. | Scientific soundness, Attribution, Data synergy OR Innovation |
+### Requests the notebook sends
 
-## Submission instructions 
+Every request to CEDA goes through one function, `ceda_get` in `beach_helpers.py`. It sends one HTTP GET per stored
+piece, with icechunk's split into parallel range requests and its own retries turned off. Requests are at least 0.5 s
+apart, and each one is counted before it is sent and capped by `MAX_REQUESTS` (default 300; 0 = no CEDA reads). A
+failure is retried after 15 s and then 30 s, and after a third failure no further CEDA read is tried.
 
-We will be using git and GitHub. If you are not familiar with these technologies then this competition provides a great opportunity to learn about them. The following guides explain some of the common tasks:
+The default run sends 139 requests to CEDA, all for the live recompute. It re-reads the latest summer (15 May-30 Sep 2023) at
+the beach's 5 km cell through the store, one request a day, since one cell lies in one stored piece, east or west of
+0°. It dates that summer by the same rule, then compares the result with the saved product and the 139 values with
+`data/summer_2023_beaches.csv`. The recompute is all or nothing. When `MAX_REQUESTS` cannot cover it, it sends no
+request and says so. If CEDA does not answer, it prints "Live recompute skipped, so the saved product is shown".
 
-* [Forking a repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo)
-* [Cloning, branches and creating a commit](https://docs.github.com/en/get-started/using-git/about-git#example-contribute-to-an-existing-repository) 
-* [Pull requests](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request#creating-the-pull-request) 
+The catalogue look-ups of section 4.1 go through `pyeodh`, outside these caps, and the notebook stops waiting for each after 60 s (20 s for the three collection checks). The other requests go through `capped_get`. There are 2 to EODH's TiTiler, for the CHUK land cover and built area at
+your beach. They are counted before they are sent, capped by `MAX_REQUESTS_EODH` (4), and sent at least 0.2 s apart, with timeouts of 5 s to
+connect and 15 s between bytes. After a failure the saved CSV is used. TiTiler's own range reads of the CHUK files on
+eocis.org happen on EODH's server, not from the notebook. The interactive map's tiles (the CARTO basemap, and the CHUK land cover from EODH's TiTiler when you zoom in to the shore) are fetched by your browser, so no cap counts them.
 
+## What is in this folder
 
-### Submission process
+| Path | What it is |
+|---|---|
+| `When_does_my_sea_pass_15C.ipynb` | the notebook, executed for Tynemouth, with its figures |
+| `beach_helpers.py` | the notebook's plumbing (setup, request caps and counters, the rule on one series, formatting, figures) |
+| `data/sst_icechunk.zip` | the Icechunk store (4,478 days, references only, 1.6 MB; snapshot `ETY0B7Q388PQJWWCDBXG`); unzipped on first run |
+| `data/onset_product.npz` | per summer 2003-2023 and 0.05° cell of 47-61.5° N, 12° W-10° E: the 15 °C date or its state, days >= 15 °C in June-September, days below 15 °C after the crossing, the sea on 15 May, the summer's warmest day |
+| `data/summer_2023_beaches.csv` | the 139 daily values of summer 2023 at each table beach's cell, compared with the live recompute |
+| `data/crop_manifest_wide.csv` | sha256 of each of the 2,919 wide daily crops behind the product (and of their 47-60° N, 12° W-0° part), with the read's log |
+| `data/crop_manifest.csv` | byte address, length and sha256 of each of the 2,919 summer days of 47-60° N, 12° W-0° |
+| `data/buoys_daily.csv`, `data/buoys.json`, `data/buoy_onsets.csv` | daily buoy sea temperature, its sources and cleaning, the build's buoy comparison |
+| `data/fallback/era5_spring.csv` | April-May, March-May and May air temperature (ERA5) of Tynemouth, Brighton, Plymouth and Newquay, for the Interpretation's April-May sentence |
+| `data/beaches.csv`, `data/chuk_beaches.csv` | the fifteen beaches of the table, and their CHUK land cover and urban share (fallback for the live read) |
+| `outputs/` | what the notebook writes: cloud-optimised GeoTIFF, CSVs, figures, `headline.json`, `run_paths.json`; and `access_patterns_v2.csv` and `.png`, made by `build/access_patterns_v2.py` (offline) |
+| `outputs/plymouth/` | the same for Plymouth (a second beach, in the south-west), made by `checks/check_repoint.py` |
+| `build/` | how the product, the saved series and the notebook were made |
+| `checks/` | the checks |
 
-* Click **Use this template** in this repository and create your own independent repository.  
-* This independent repository can then be cloned into an EODH Jupyter environment or wherever you will work. 
-* Complete your notebook work in that repository. 
-* Make the repository public. 
+## How it was built
 
-### Submission form 
+1. `build/make_sst_icechunk.py` built the Icechunk store on 19 Nov 2026, for an earlier notebook of mine, with
+   VirtualiZarr from EOCIS's own kerchunk reference files (the `reference_file` asset of each `eocis-sst-cdrv3` item),
+   one for each of the 4,478 days in `data/manifests/sst_manifest.csv`. The store holds no data, only references, and
+   is copied here unchanged. To build it again, run `python build/make_sst_icechunk.py` (about 53 min, reading the
+   reference files on gws-access.jasmin.ac.uk; package versions in `build/make_sst_icechunk.freeze.txt`), then zip the
+   `data/sst_icechunk` folder it writes as `data/sst_icechunk.zip`. The copy of the script here has not been run itself.
+2. `build/make_crop_manifest.py data/manifests/sst_manifest.csv` writes `data/crop_manifest.csv`, which this read checks each crop against. `build/rebuild_crops.py --wide --cap 6000 --out DIR` was run once, on 11 Dec 2026. It read all 2,919 summer days of
+   47-61.5° N, 12° W-10° E through the store, 2 GETs a day, so 5,838 GETs with 0 failures. The second of two runs took
+   25 min 38 s. Each crop's 47-60° N, 12° W-0° part matched `data/crop_manifest.csv`. The cap is enforced in the script
+   and tested by `checks/check_rebuild_cap.py`.
+3. `build/make_wide_manifest.py DIR`, then `build/make_product.py DIR data/crop_manifest_wide.csv` (offline), make the
+   product from those crops, each checked against its sha256. `build/check_wide_product.py OLD_NPZ` showed every array
+   equal to the earlier 47-60° N, 12° W-0° product on that area. `build/make_summer_series.py DIR` (offline) makes the
+   2023 series of the live recompute.
+4. `build/make_buoys.py`, `build/buoy_onset_check.py` and `build/era5_link.py` make the buoy
+   file, the build-time trust check and the saved ERA5 series. The ERA5 window, 1 Apr-31 May,
+   was fixed before any number was seen. Two of these need inputs that are not in this repository: `make_buoys.py IRISH_BUOY_DIR MOON_EXTRACTS_DIR` reads downloads whose sources and sha256 are in `data/buoys.json`, and `era5_link.py LIBS_DIR` needs pcodec installed in LIBS_DIR.
+5. `build/chuk_beaches.py` reads the CHUK squares with counted range GETs to eocis.org. The notebook now reads the same
+   squares through EODH's TiTiler, and they were identical for all 15 beaches on 11 Dec 2026.
+6. `build/make_notebook.py` makes the notebook from `build/notebook_source.txt`. The result numbers in the text are
+   filled from `outputs/headline.json` of the last run, so the order is build, run, build, run. `build/execute.py` runs
+   it, and `build/run_copy.py` runs a copy with other parameters.
 
-Email enquiries@eodatahub.org.uk with a link to your submission repository (which should contain an obvious Notebook). In the email, also list all authors, the title and description of the notebook and the notebook filename.
+## Checks
 
-### Post-submission
+`CROPS_DIR` is the folder of 2,919 daily wide crops (719 MB) that step 2 writes (`DIR` there). It is not in this repository, and remaking it sends 5,838 requests to CEDA (about 26 min). `OLD_NPZ`, the earlier 47-60° N, 12° W-0° product, is not in it either. `DIR` below is any empty scratch folder.
 
-The EODH may decide to add a selection of the submitted notebooks into this repository so that there is a central location where new EODH users can browse the possibilities of the platform. EODH may also make selected notebooks available through the wider EODH platform.
+```
+python checks/check_structure.py --submit   # template headings, data table, one parameter cell, 900-1,800 words, licence and notices filled, no DRAFT banner or TODO
+python build/execute.py                 # a clean run of the whole notebook
+python checks/check_run_twice.py        # a second run gives the same headline numbers
+python checks/check_numbers.py          # every result number in the text comes from the last run
+python checks/check_recompute.py        # the headline numbers match an independent recompute from the product
+python checks/check_fall_back.py CROPS_DIR   # the product's "days below 15 °C after the crossing" against the daily (wide) crops
+python checks/check_smax.py CROPS_DIR   # the product's warmest day of each summer against the daily (wide) crops
+python build/check_wide_product.py OLD_NPZ   # one-off: the wide product equals the 47-60° N, 12° W-0° one on that area
+python checks/check_repoint.py DIR      # six other places at MAX_REQUESTS = 0 (writes outputs/plymouth/)
+python checks/check_live_compare.py DIR data/manifests/sst_manifest.csv   # the live recompute's plumbing and rule, offline
+python checks/check_rebuild_cap.py CROPS_DIR DIR   # the rebuild script's request cap, offline (CROPS_DIR: wide daily crops)
+python checks/check_addons.py [OUT_DIR]   # beach table, warmest day, CHUK columns, ERA5
+python checks/check_year_map.py         # the summer map: slider first, map after the probe, colours of every summer and view
+```
 
-## Licensing, Copyright and Intellectual Property
+## Data credits
 
-By submitting a notebook to this competition, applicants acknowledge that their submission is intended to be made publicly accessible and reusable.
+- EOCIS SST CDR v3.0 (ESA Climate Change Initiative, Copernicus Climate Change Service, NERC EOCIS; Embury et al.
+  2024); CC BY 4.0; via the EO DataHub and CEDA.
+- EOCIS CHUK geospatial information v1.1 (land cover, built area): Lloyd-Hughes, Griffiths and Roesch (2025),
+  doi:10.5285/b766867ceadb409da64d480bdbe4057d, CC BY 4.0; via the EO DataHub (TiTiler), files on eocis.org.
+- ERA5: Contains modified Copernicus Climate Change Service information [2026] (CC BY 4.0); saved extract, read from
+  Earthmover's Icechunk copy on the Registry of Open Data on AWS.
+- Irish Weather Buoy Network data courtesy of the Marine Institute, Ireland, CC BY 4.0.
+- Cefas Liverpool Bay SmartBuoy and WaveNet: includes Crown copyright, Cefas 2026 (Open Government Licence v3.0).
+- ASTAN buoy: Bozec, Loisel and Bureau (2025), SEANOE, doi:10.17882/106537, CC BY 4.0.
+- Basemap of the interactive map: © OpenStreetMap contributors (ODbL), © CARTO.
 
-### Code licence
+Details, checksums and access dates: `DATA_SOURCES.md`. EO DataHub documentation: https://docs.eodatahub.org.uk/.
 
-All source code submitted as part of the competition must be released under the **MIT License**. Applicants must ensure that they have the necessary rights to license all submitted code in this way.
+## Licence
 
-A copy of the MIT License is included in this repository as a `LICENSE` file. Where code written by third parties is incorporated into a submission, applicants remain responsible for complying with the applicable third-party licence terms and for providing any required copyright notices or attribution.
-
-### Copyright
-
-Unless otherwise stated, copyright in original material created by the applicant remains with the applicant. For example:
-
-**Copyright © [YEAR] [APPLICANT NAME OR ORGANISATION]**
-
-A copyright statement should be added to submitted notebooks. Release of source code under the MIT License does not transfer copyright ownership. It grants others the permissions set out in that licence, including permission to use, copy, modify, merge, publish, distribute, sublicense and/or sell copies of the software, subject to the conditions of the MIT License.
-
-### Data supplied by applicants
-
-Any data supplied by an applicant as part of their submission must be appropriately licensed for public access and use. Applicants must have the necessary rights and permissions to publish the data and must clearly identify its source, ownership and applicable licence. Applicants must not include confidential, personal, restricted or otherwise non-public data unless they have all necessary permissions for its publication and use within a publicly accessible repository. Where third-party open data are used, applicants must comply with the applicable licence conditions, including any attribution requirements.
-
-### Public methods and intellectual property
-
-Competition submissions, including notebooks, source code, documentation and descriptions of methods, are expected to be publicly accessible. Applicants should therefore only submit material that they are comfortable making public. Before submission, applicants should consider whether their notebook contains inventions, methodologies, algorithms, trade secrets, know-how or other intellectual property for which they or their organisation may wish to seek protection. Applicants are responsible for obtaining any necessary approval from their employer, institution, collaborators, funders or other rights holders before submission.
-
-Submission to the competition confirms that the applicant is satisfied that the methods and intellectual property disclosed through their submission may be made publicly accessible under the applicable licences. It is the applicant's responsibility to ensure that their submission complies with all relevant copyright, intellectual-property, data-protection and licensing requirements. Competition organisers will not assume that the inclusion of material within a submitted notebook establishes that the applicant has permission to publish or license that material.
+Code: MIT (`LICENSE`). Text, figures and the files in `data/` made for this notebook: CC BY 4.0. Third-party data keep
+their own licences (above).
