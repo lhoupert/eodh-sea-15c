@@ -63,24 +63,37 @@ eocis.org happen on EODH's server, not from the notebook. The interactive map's 
 
 ## How it was built
 
+The offline steps below gave the committed files back on 15 Dec 2026 with Python 3.13, numpy 2.3.5, pandas 3.0.1, scipy
+1.17.0, matplotlib 3.10.8, nbformat 5.11.1, icechunk 2.3.1, zarr 3.4.2 and xarray 2026.9.0.
+
 1. `build/make_sst_icechunk.py` built the Icechunk store on 19 Nov 2026, for an earlier notebook of mine, with
    VirtualiZarr from EOCIS's own kerchunk reference files (the `reference_file` asset of each `eocis-sst-cdrv3` item),
    one for each of the 4,478 days in `data/manifests/sst_manifest.csv`. The store holds no data, only references, and
    is copied here unchanged. To build it again, run `python build/make_sst_icechunk.py` (about 53 min, reading the
-   reference files on gws-access.jasmin.ac.uk; package versions in `build/make_sst_icechunk.freeze.txt`), then zip the
-   `data/sst_icechunk` folder it writes as `data/sst_icechunk.zip`. The copy of the script here has not been run itself.
+   reference files on gws-access.jasmin.ac.uk and the first day's coordinates on dap.ceda.ac.uk; Python 3.13 with the
+   package versions in `build/make_sst_icechunk.freeze.txt`), then
+   `cd data && zip -r sst_icechunk.zip sst_icechunk`. A rebuilt store gets a new snapshot id and zip sha256, so
+   `checks/check_live_compare.py`, which expects `ETY0B7Q388PQJWWCDBXG`, fails on it. The copy of the script here was run
+   in its trial mode (`python build/make_sst_icechunk.py data/manifests/sst_manifest.csv DIR 5`) on 15 Dec 2026: its 5
+   days have the same file references and values as the committed store.
 2. `build/make_crop_manifest.py data/manifests/sst_manifest.csv` writes `data/crop_manifest.csv`, which this read checks each crop against. `build/rebuild_crops.py --wide --cap 6000 --out DIR` was run once, on 11 Dec 2026. It read all 2,919 summer days of
    47-61.5° N, 12° W-10° E through the store, 2 GETs a day, so 5,838 GETs with 0 failures. The second of two runs took
    25 min 38 s. Each crop's 47-60° N, 12° W-0° part matched `data/crop_manifest.csv`. The cap is enforced in the script
    and tested by `checks/check_rebuild_cap.py`.
 3. `build/make_wide_manifest.py DIR`, then `build/make_product.py DIR data/crop_manifest_wide.csv` (offline), make the
-   product from those crops, each checked against its sha256. `build/check_wide_product.py OLD_NPZ` showed every array
+   product from those crops, each checked against its sha256. Both write over the committed files unless given an output
+   path (`make_wide_manifest.py DIR OUT_CSV`, `make_product.py DIR MANIFEST OUT_NPZ`). From the 11 Dec crops, with their
+   file times kept and the clock on UK time, the manifest comes back byte for byte. After a new read, compare its
+   `crop_sha256` column with the committed one, because the read itself checks only each crop's 47-60° N, 12° W-0° part.
+   Its timing columns (`read_s`, `saved_at`), the product's `read` and `manifest_sha256` keys and the pace in
+   `outputs/access_patterns_v2.csv` change; the arrays do not. `build/access_patterns_v2.py` (offline) then remakes
+   `outputs/access_patterns_v2.csv` and `.png` from these files. `build/check_wide_product.py OLD_NPZ` showed every array
    equal to the earlier 47-60° N, 12° W-0° product on that area. `build/make_summer_series.py DIR` (offline) makes the
    2023 series of the live recompute.
 4. `build/make_buoys.py`, `build/buoy_onset_check.py` and `build/era5_link.py` make the buoy
    file, the build-time trust check and the saved ERA5 series. The ERA5 window, 1 Apr-31 May,
-   was fixed before any number was seen. Two of these need inputs that are not in this repository: `make_buoys.py IRISH_BUOY_DIR MOON_EXTRACTS_DIR` reads downloads whose sources and sha256 are in `data/buoys.json`, and `era5_link.py LIBS_DIR` needs pcodec installed in LIBS_DIR.
-5. `build/chuk_beaches.py` reads the CHUK squares with counted range GETs to eocis.org. The notebook now reads the same
+   was fixed before any number was seen. Two of these need inputs that are not in this repository: `make_buoys.py IRISH_BUOY_DIR MOON_EXTRACTS_DIR` reads downloads whose sources and sha256 are in `data/buoys.json`, and `era5_link.py LIBS_DIR` needs pcodec installed in LIBS_DIR (`pip install --target LIBS_DIR pcodec`) and reads ERA5 anonymously from `s3://earthmover-icechunk-era5` (network). It was run on 9 Dec 2026 with the earlier 47-60° N, 12° W-0° product; with today's product it picks another land cell for Brighton at 30 km (ERA5 51.0° N 0.25° E instead of 51.25° N 0.25° W), so a rerun changes Brighton's 30 km rows. The other beaches' cells are unchanged.
+5. `build/chuk_beaches.py [--cap 40] [--new-only]` writes `data/chuk_beaches.csv`. It reads the CHUK squares with counted range GETs to eocis.org. The notebook now reads the same
    squares through EODH's TiTiler, and they were identical for all 15 beaches on 11 Dec 2026.
 6. `build/make_notebook.py` makes the notebook from `build/notebook_source.txt`. The result numbers in the text are
    filled from `outputs/headline.json` of the last run, so the order is build, run, build, run. `build/execute.py` runs
@@ -88,7 +101,7 @@ eocis.org happen on EODH's server, not from the notebook. The interactive map's 
 
 ## Checks
 
-`CROPS_DIR` is the folder of 2,919 daily wide crops (719 MB) that step 2 writes (`DIR` there). It is not in this repository, and remaking it sends 5,838 requests to CEDA (about 26 min). `OLD_NPZ`, the earlier 47-60° N, 12° W-0° product, is not in it either. `DIR` below is any empty scratch folder.
+`CROPS_DIR` is the folder of 2,919 daily wide crops (719 MB) that step 2 writes (`DIR` there). It is not in this repository, and remaking it sends 5,838 requests to CEDA (about 26 min). `OLD_NPZ`, the earlier 47-60° N, 12° W-0° product, is not in it either; to remake it offline, save the `[:260, :240]` part of each `CROPS_DIR` crop as `YYYYMMDD.npy` in a new folder and run `python build/make_product.py THAT_FOLDER data/crop_manifest.csv OLD_NPZ` (every array equals the earlier product's). `DIR` below is any empty scratch folder.
 
 ```
 python checks/check_structure.py --submit   # template headings, data table, one parameter cell, 900-1,800 words, licence and notices filled, no DRAFT banner or TODO
@@ -99,7 +112,7 @@ python checks/check_recompute.py        # the headline numbers match an independ
 python checks/check_fall_back.py CROPS_DIR   # the product's "days below 15 °C after the crossing" against the daily (wide) crops
 python checks/check_smax.py CROPS_DIR   # the product's warmest day of each summer against the daily (wide) crops
 python build/check_wide_product.py OLD_NPZ   # one-off: the wide product equals the 47-60° N, 12° W-0° one on that area
-python checks/check_repoint.py DIR      # six other places at MAX_REQUESTS = 0 (writes outputs/plymouth/)
+python checks/check_repoint.py DIR      # six other places at MAX_REQUESTS = 0 (no CEDA request; still the EODH catalogue and TiTiler; writes outputs/plymouth/)
 python checks/check_live_compare.py DIR data/manifests/sst_manifest.csv   # the live recompute's plumbing and rule, offline
 python checks/check_rebuild_cap.py CROPS_DIR DIR   # the rebuild script's request cap, offline (CROPS_DIR: wide daily crops)
 python checks/check_addons.py [OUT_DIR]   # beach table, warmest day, CHUK columns, ERA5

@@ -132,7 +132,7 @@ repository.
 
 `data/buoys_daily.csv` (`build/make_buoys.py`) holds the daily mean sea temperature, 15 May-30 Sep, from cached hourly
 records (cleaning in `data/buoys.json`). `data/buoy_onsets.csv` (`build/buoy_onset_check.py`) puts the onset per buoy
-and summer beside the nearest EOCIS cell's. The source files and their sha256 are in `data/buoys.json`.
+and summer beside the nearest EOCIS cell's. The source files and their sha256 are in `data/buoys.json`. The files themselves are not in this repository, so `data/buoys_daily.csv` comes back byte for byte only from the same downloads; with the cached copies it did, on 15 Dec 2026.
 
 - Irish Weather Buoy Network, buoys M2, M3, M4, M5: Marine Institute, Ireland, ERDDAP dataset `IWBNetwork`
   (`https://erddap.marine.ie/erddap/tabledap/IWBNetwork.csv`, variables station_id, longitude, latitude, time,
@@ -165,7 +165,7 @@ and summer beside the nearest EOCIS cell's. The source files and their sha256 ar
 | `outputs/access_patterns_v2.csv` | 2052 | `e6f43466314356b97ab1994ed102d227877e1e982a508947a1fc35a2da3d1215` |
 | `outputs/access_patterns_v2.png` | 112503 | `f7a1c438832f8389583e6c38f493e88dce1660448ae901a45282d61253194916` |
 
-`onset_product.npz` stores its build date, so rebuilding it on another day changes its sha256 but none of its arrays.
+`onset_product.npz` stores its build date (key `built`), so rebuilding it from the same crops and manifest on another day changes only that key and the file's sha256; after a new read of the crops, `manifest_sha256` and `read` change too. The data arrays stay identical.
 
 ## Not data, but cited or drawn
 

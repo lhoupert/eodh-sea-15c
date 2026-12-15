@@ -91,6 +91,7 @@ repo = ic.Repository.create(ic.local_filesystem_storage(store_dir), config=confi
 session = repo.writable_session("main")
 cube.vz.to_icechunk(session.store)
 snap = session.commit(f"EOCIS SST CDR v3 L4: virtual references for {len(days)} days ({days[0]}-{days[-1]})")
+os.makedirs(os.path.dirname(build_log), exist_ok=True)   # build/logs/ is git-ignored, so a fresh clone has none
 json.dump({"days": len(days), "first": days[0], "last": days[-1], "snapshot": snap,
            "seconds": round(time.time() - t0)}, open(build_log, "w"), indent=1)
 print("commit", snap, f"total {time.time() - t0:.0f} s")
